@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DubGoon — Voice-Over Studio</title>
+<meta name="description" content="Import a voice pack ZIP, record your lines over the originals, and watch or export your own dub. Free, runs in your browser.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://unpkg.com/tone@15.1.22/build/Tone.js"></script>
+<style>
+:root{--bg:#0b0a12;--panel:#15131f;--fg:#f4f1ff;--mut:#8d89a3;--line:#2b2840;--acc:#ff3d71;--a:#38bdf8;--b:#ff3d71;--ok:#3dffb0;--gold:#ffd24a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#2a1240,transparent),radial-gradient(800px 500px at -10% 110%,#0d2a3f,transparent),var(--bg);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.5px}h1 span{background:linear-gradient(90deg,var(--acc),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+button{font:inherit;color:var(--fg);background:#1d1a2c;border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;transition:.15s}
+button:hover:not(:disabled){border-color:var(--acc);box-shadow:0 0 14px #ff3d7155;transform:translateY(-1px)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:linear-gradient(135deg,#ff3d71,#ff7a3d);border:0;font-weight:700}
+button.live{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px #ff3d7133}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px;max-width:1150px;margin:0 auto}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+section,aside{background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:16px;padding:14px;backdrop-filter:blur(6px)}
+.screen{position:relative;background:#000;border-radius:18px;overflow:hidden;aspect-ratio:16/9;border:6px solid #26233a;box-shadow:0 0 0 2px #0006,0 0 40px #8b5cf633,inset 0 0 60px #000}
+.screen canvas{width:100%;height:100%;display:block}
+.screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55))}
+.screen.rec{border-color:var(--acc);box-shadow:0 0 0 2px #0006,0 0 50px #ff3d7166}
+#tag{position:absolute;top:10px;left:12px;z-index:2;display:none;gap:8px;align-items:center;font:700 14px ui-monospace,monospace;color:#fff;text-shadow:0 0 6px #000}
+.rec #tag{display:flex}#tag i{width:12px;height:12px;border-radius:50%;background:var(--acc);animation:pulse 1s infinite}
+#count{position:absolute;inset:0;z-index:3;display:grid;place-items:center;font:900 150px system-ui;color:#fff;text-shadow:0 0 40px var(--acc),0 0 8px #000;pointer-events:none}
+#count:not(:empty){animation:pop .8s}@keyframes pop{from{transform:scale(1.6);opacity:0}to{transform:scale(1);opacity:1}}
+.meter{height:8px;border-radius:4px;background:#0006;overflow:hidden;margin:8px 0}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--gold),var(--acc));transition:width .06s}
+#cap{margin:8px 0;min-height:46px;font-size:18px;font-weight:700}
+#wave{width:100%;height:110px;display:block;background:#0b0a12;border:1px solid var(--line);border-radius:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.row label{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px}
+.lg{font-size:12px;color:var(--mut)}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px}
+#score{font-weight:800;font-size:20px;margin-right:auto}
+.filterpick{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px}.filterpick select{padding:8px 10px;background:#1d1a2c;color:var(--fg);border:1px solid var(--line);border-radius:8px;font:inherit}
+.autotune{margin:12px 0;padding:12px;border:1px solid #39314f;border-radius:12px;background:linear-gradient(120deg,#211932,#171521)}.autotune h3{margin:0 0 4px;font-size:15px}.autotune p{margin:4px 0;color:var(--mut);font-size:12px}.autotune .row{margin:6px 0}.autotune select{padding:6px 8px;background:#1d1a2c;color:var(--fg);border:1px solid var(--line);border-radius:8px}.autotune summary{cursor:pointer;color:var(--a);font-size:13px}.atsettings{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}.atsettings label{display:grid;gap:3px;color:var(--mut);font-size:12px}
+.bar{height:8px;border-radius:4px;background:#0b0a12;overflow:hidden;margin:6px 0 12px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--ok));transition:width .3s}
+ul{list-style:none;margin:0;padding:0;max-height:460px;overflow:auto}
+li{padding:8px 10px;border:1px solid transparent;border-radius:10px;cursor:pointer;display:flex;gap:8px;align-items:center;font-size:13px}
+li:hover{background:#1d1a2c}li.on{border-color:var(--acc);background:#1d1a2c}
+li b{min-width:22px;color:var(--mut)}li em{margin-left:auto;font-style:normal;color:var(--ok);font-weight:700}
+li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#status{padding:0 18px 18px;max-width:1150px;margin:0 auto;color:var(--mut);font-size:13px;min-height:26px}
+.room-panel{margin-top:14px;padding:12px;border:1px solid #39314f;border-radius:14px;background:#171521}.room-panel h3{margin:0 0 8px;font-size:16px}.room-panel input,.room-panel select{min-width:0;padding:8px;background:#0f0d18;color:var(--fg);border:1px solid var(--line);border-radius:8px}.room-panel input[type=text]{width:100%}.room-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.room-row>*{flex:1}.room-note{font-size:12px;color:var(--mut);margin:6px 0}.room-people{display:grid;gap:6px;margin:8px 0}.room-person{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:8px;background:#0f0d18;border-radius:9px;font-size:12px}.room-person-main{display:flex;align-items:center;gap:8px;min-width:0}.room-person-text{display:grid;min-width:0}.room-person small{color:var(--mut)}.room-person b{color:var(--fg)}.room-avatar{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;font-weight:900;color:#100e16}.room-status{color:var(--ok);text-align:right}.room-code{font-weight:900;letter-spacing:2px;color:var(--gold)}.room-hidden{display:none!important}
+dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;max-width:380px;width:92%}
+dialog label{display:block;margin:8px 0}dialog select{width:100%;padding:8px;background:#1d1a2c;color:var(--fg);border:1px solid var(--line);border-radius:8px}
+video{width:100%;border-radius:10px;margin-top:8px}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px}
+body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#000c;font:800 32px system-ui;color:var(--gold)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Dub<span>Goon</span></h1>
+  <div class="row" style="margin:0">
+    <button id="imp">Import pack ZIP</button>
+    <button id="demo">Try demo pack</button>
+    <button id="micb">🎤 Enable mic</button>
+    <label class="filterpick" for="filter">🎛️ Voice effect<select id="filter"><option value="clean">Clean</option><option value="echo">Echo chamber</option><option value="cave">Deep cave</option><option value="deep">Deep alien</option><option value="alien">Wobbly alien</option><option value="chipmunk">Tiny squeak</option></select></label>
+    <label class="filterpick"><input id="origfx" type="checkbox"> Effect this clip’s original voice</label>
+  </div>
+  <input type="file" id="file" accept=".zip,application/zip" hidden>
+</header>
+<main>
+<section>
+  <div class="screen" id="screen"><canvas id="scr" width="640" height="360"></canvas><div id="tag"><i></i>REC <span id="tc">0.0s</span></div><div id="count"></div></div>
+  <div class="meter" title="Mic level"><i id="vu"></i></div>
+  <div id="cap">Import a pack ZIP, or try the demo pack to get started.</div>
+  <canvas id="wave" width="900" height="110"></canvas>
+  <div class="lg"><i style="background:var(--a)"></i>Original<i style="background:var(--b)"></i>Your take<i style="background:#ffd24a"></i>Playhead</div>
+  <div class="row">
+    <span id="score">Match --%</span>
+    <label>Volume <input type="range" id="vol" min="0" max="200" value="100"></label>
+    <label>Timing <input type="range" id="off" min="-500" max="500" step="10" value="0"> <span id="offv">0 ms</span></label>
+  </div>
+  <div class="autotune">
+    <h3>🎼 AutoTune · AutoTone engine</h3>
+    <div class="row"><label><input id="atclip" type="checkbox"> AutoTune this clip</label><label><input id="atall" type="checkbox"> AutoTune all clips</label></div>
+    <details><summary>AutoTune settings</summary><div class="atsettings">
+      <label>Key<select id="atkey"><option>C</option><option>Db</option><option>D</option><option>Eb</option><option>E</option><option>F</option><option>Gb</option><option>G</option><option>Ab</option><option>A</option><option>Bb</option><option>B</option></select></label>
+      <label>Scale<select id="atscale"><option>Major</option><option selected>Minor</option><option>Major (pentatonic)</option><option>Minor (pentatonic)</option></select></label>
+      <label>Window size<select id="atwindow"><option>32</option><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option><option>8192</option></select></label>
+      <label>Over-sampling<select id="atosamp"><option>2</option><option>4</option><option>8</option><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option><option>512</option><option>1024</option></select></label>
+    </div></details>
+    <p>Uses AutoTone’s CREPE pitch detector and WebAssembly pitch shifter in this page. The model is downloaded on first use.</p>
+  </div>
+  <div class="row">
+    <button id="hear">▶ Hear clip</button>
+    <button id="rec" class="primary">● Start recording</button>
+    <button id="play">Play recording</button>
+    <button id="upl">Upload take</button><input type="file" id="tf" accept="audio/*" hidden>
+    <button id="prev">◀</button><button id="next">▶</button>
+  </div>
+  <div class="row"><label><input type="checkbox" id="duck" checked> Play original while recording (headphones!)</label><label><input type="checkbox" id="ap"> Play my take after recording</label><label><input type="checkbox" id="auto"> Auto-next clip</label><label><input type="checkbox" id="tl" checked> Keep original scene timing</label><span class="lg"><kbd>R</kbd> record · <kbd>H</kbd> hear original · <kbd>J</kbd> my take · <kbd>←</kbd><kbd>→</kbd> clips</span></div>
+  <div class="row">
+    <button id="watch" disabled>🎬 Watch dub</button>
+    <button id="exp" disabled>⬇ Export video</button>
+    <button id="fs">⛶ Fullscreen</button>
+    <span class="lg" id="hint">Record every line first.</span>
+  </div>
+  <div id="result"></div>
+</section>
+<aside>
+  <div id="prog">0 / 0 takes · overall match --%</div>
+  <div class="bar"><i id="barf"></i></div>
+  <ul id="list"></ul>
+  <div class="room-panel" id="roomPanel">
+    <h3>🎭 Multiplayer room</h3>
+    <label class="lg">Contestant name<input id="roomName" type="text" maxlength="32" placeholder="Player name" autocomplete="nickname"></label>
+    <label class="lg">Contestant color<select id="roomColor"><option value="#78b7ff">Blue</option><option value="#ff8fab">Pink</option><option value="#ffd166">Gold</option><option value="#8ce0b4">Green</option><option value="#bd9cff">Violet</option><option value="#69dce8">Cyan</option></select></label>
+    <div class="room-row"><button id="roomCreate" class="primary">Create room</button></div>
+    <div class="room-row"><input id="roomCode" type="text" maxlength="6" placeholder="Room code" autocomplete="off"><button id="roomJoin">Join</button></div>
+    <div id="roomLive" class="room-hidden">
+      <div class="room-note">Room <span class="room-code" id="roomCodeView"></span> · <span id="roomPackState">Pack not synced</span></div>
+      <div class="room-row"><button id="roomCopyCode">Copy code</button><button id="roomCopyLink">Copy invite link</button></div>
+      <label class="lg">Which character do you want to dub?<select id="roomRole"><option value="">Choose a character</option></select></label>
+      <div class="room-row"><button id="roomClaim">Choose this character</button></div>
+      <label class="lg" id="autoRemainingLabel"><input type="checkbox" id="autoRemaining"> Give unclaimed lines to players</label>
+      <div class="room-row"><button id="roomStart" class="primary">Start dubbing</button><button id="roomPremiere">Watch together</button></div>
+      <div class="room-note" id="roomProgress">Import the same pack ZIP on each device.</div>
+      <div class="room-people" id="roomPeople"></div>
+      <div class="room-row"><button id="roomSubmit" class="primary">Share this take</button><button id="roomLeave">Leave room</button></div>
+      <div class="room-note">No local server needed. Room setup uses PeerJS online signaling; shared takes go browser to browser when possible. Your pack ZIP and source media stay on your device.</div>
+    </div>
+  </div>
+</aside>
+</main>
+<div id="status" role="status"></div>
+<div id="hid" style="position:fixed;left:-9999px;top:0;width:320px;height:180px;overflow:hidden"></div>
+
+<dialog id="micd">
+  <h3 style="margin-top:0">Mic settings</h3>
+  <label>Microphone <select id="micsel"><option value="">Default</option></select></label>
+  <label><input type="checkbox" id="ec"> Echo cancellation</label>
+  <label><input type="checkbox" id="ns"> Noise reduction</label>
+  <label><input type="checkbox" id="ag"> Automatic volume</label>
+  <label><input type="checkbox" id="nm" checked> Normalize my voice volume</label>
+  <p class="lg" style="margin:6px 0">Tip: with headphones, keep the first three off. They can make dubbed voices sound muffled or cut them out.</p>
+  <div class="row"><button id="mtest">Test mic (2.5 s)</button></div>
+  <div class="row"><button id="micok" class="primary">Apply</button></div>
+</dialog>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), st=t=>{$('#status').textContent=t}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:false,ns:false,ag:false};
+let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map();
+const ac=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
+let toneAC=null;
+function ensureTone(a){if(!window.Tone)return false;if(toneAC!==a){Tone.setContext(a);toneAC=a}return true}
+const AT_BASE='https://alexcrist.github.io/autotone/';
+let atCrepeWorker=null, atTunerWorker=null, atReady=null, atSampleRate=0, atQueue=Promise.resolve();
+const atCache=new WeakMap();
+function makeATWorker(file){
+  const code=`const base='${AT_BASE}';const fix=u=>{let s=typeof u==='string'?u:u.url;if(s.endsWith('tunerWasm.wasm'))return base+'tunerWasm.wasm';if(s.endsWith('model.json'))return base+'crepeModel/model.json';if(/group\\d+-shard\\d+of\\d+/.test(s))return base+'crepeModel/'+s.split('/').pop();return /^https?:|^data:/.test(s)?s:new URL(s,base).href};const f=self.fetch.bind(self);self.fetch=(u,o)=>f(fix(u),o);const xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u,...r){return xo.call(this,m,fix(u),...r)};importScripts(base+'${file}');`;
+  const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'})),w=new Worker(url);w._blobUrl=url;w._pending=null;
+  w.onmessage=e=>{if(w._pending&&e.data.type===w._pending.type){w._pending.resolve(e.data.payload);w._pending=null}};
+  w.onerror=e=>{if(w._pending){w._pending.reject(new Error(e.message||'AutoTone worker failed'));w._pending=null}};return w;
+}
+window.addEventListener('beforeunload',()=>[atCrepeWorker,atTunerWorker].forEach(w=>{if(w){w.terminate();URL.revokeObjectURL(w._blobUrl)}}));
+function atCall(w,type,payload=[]){return new Promise((resolve,reject)=>{w._pending={type,resolve,reject};w.postMessage({type,payload})})}
+async function initAutoTone(sampleRate){
+  if(!atCrepeWorker){atCrepeWorker=makeATWorker('crepeWorker.bundle.js');atTunerWorker=makeATWorker('tunerWorker.bundle.js')}
+  if(!atReady)atReady=(async()=>{await atCall(atTunerWorker,'TUNER_INIT');await atCall(atCrepeWorker,'CREPE_INIT',[sampleRate]);atSampleRate=sampleRate})().catch(e=>{atReady=null;throw e});
+  await atReady;if(atSampleRate!==sampleRate){await atCall(atCrepeWorker,'CREPE_INIT',[sampleRate]);atSampleRate=sampleRate}
+  return atCall(atCrepeWorker,'CREPE_GET_BUFFER_SIZE',[sampleRate]);
+}
+const AT_STEPS={'Major':[2,2,1,2,2,2,1],'Minor':[2,1,2,2,1,2,2],'Major (pentatonic)':[2,2,3,2,3],'Minor (pentatonic)':[3,2,2,3,2]}, AT_NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+function atScale(){const root=$('#atkey').value, mode=$('#atscale').value, notes=[], steps=AT_STEPS[mode];let i=AT_NOTES.indexOf(root);for(const step of steps){notes.push(AT_NOTES[i%12]);i=(i+step)%12}const out=[];for(let octave=-8;octave<=8;octave++)for(const note of notes)out.push(440*Math.pow(2,(AT_NOTES.indexOf(note)+(octave-4)*12)/12));return new Float32Array(out)}
+function atSettingsKey(){return [$('#atkey').value,$('#atscale').value,$('#atwindow').value,$('#atosamp').value].join('|')}
+async function autotuneBuffer(clip,buffer){
+  let cache=atCache.get(buffer);if(!cache){cache=new Map();atCache.set(buffer,cache)}const key=atSettingsKey();if(cache.has(key))return cache.get(key);
+  const task=atQueue.then(async()=>{
+    st('AutoTone is loading its pitch model…');const size=await initAutoTone(buffer.sampleRate),osamp=8,hop=Math.max(1,Math.floor(size/osamp)),data=buffer.getChannelData(0),frames=[];
+    if(data.length<size){const padded=new Float32Array(size);padded.set(data);frames.push(padded)}else for(let p=0;p+size<=data.length;p+=hop)frames.push(data.slice(p,p+size));
+    st('AutoTone is analyzing '+(clip.text||clip.name)+'…');const detections=await atCall(atCrepeWorker,'CREPE_DETECT_PITCHES',[frames]);
+    const freqs=new Float32Array(detections.map(x=>x.freq)),count=await atCall(atTunerWorker,'TUNER_GET_NUM_WINDOWS',[data.length,+$('#atwindow').value,+$('#atosamp').value]);
+    const original=await atCall(atTunerWorker,'TUNER_RESAMPLE_LINEAR',[freqs,count]),target=await atCall(atTunerWorker,'TUNER_PITCH_SNAP',[original,atScale()]);
+    const result=ac().createBuffer(buffer.numberOfChannels,buffer.length,buffer.sampleRate);
+    for(let ch=0;ch<buffer.numberOfChannels;ch++){st('AutoTone is tuning '+(clip.text||clip.name)+'…');const shifted=await atCall(atTunerWorker,'TUNER_PITCH_SHIFT',[buffer.getChannelData(ch),buffer.sampleRate,+$('#atwindow').value,+$('#atosamp').value,original,target]);result.copyToChannel(shifted,ch)}
+    st('AutoTune ready for '+(clip.text||clip.name)+'.');return result;
+  });atQueue=task.catch(()=>{});cache.set(key,task);try{return await task}catch(e){cache.delete(key);st('AutoTune failed: '+e.message);throw e}
+}
+const AE=['ogg','oga','opus','mp3','wav','m4a','aac','flac'], IE=['png','jpg','jpeg','webp','gif'], VE=['ogv','mp4','webm'];
+
+/* ---------- mic: asked once, then kept open ---------- */
+async function getMic(){
+  if(ms && ms.getAudioTracks().every(t=>t.readyState==='live')) return ms;
+  ms=await navigator.mediaDevices.getUserMedia({audio:{deviceId:mic.dev?{exact:mic.dev}:undefined,echoCancellation:mic.ec,noiseSuppression:mic.ns,autoGainControl:mic.ag}});
+  const a=ac(); await a.resume(); wkOK=await wkInit(a); ana=a.createAnalyser(); ana.fftSize=512; msrc=a.createMediaStreamSource(ms); msrc.connect(ana);
+  if(!defSet){const l=(ms.getAudioTracks()[0].getSettings().latency||.02)+(a.outputLatency||a.baseLatency||.02); defOff=-Math.round(l*1000)}
+  $('#micb').textContent='🎤 Mic ready'; return ms;
+}
+function dropMic(){ if(ms){ms.getTracks().forEach(t=>t.stop())} ms=null; ana=null; msrc=null; $('#micb').textContent='🎤 Enable mic'; }
+setInterval(()=>{
+  let p=0; if(ana&&ms){const d=new Uint8Array(ana.fftSize); ana.getByteTimeDomainData(d); for(const v of d) p=Math.max(p,Math.abs(v-128)/128)}
+  $('#vu').style.width=Math.min(100,p*140)+'%';
+  if(rec){ $('#tc').textContent=((performance.now()-recT)/1000).toFixed(1)+'s'; liveLv.push([(performance.now()-recT)/1000+phBase,p]) }
+},60);
+function beep(f){const a=ac(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.12;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.09)}
+
+/* ---------- audio helpers ---------- */
+function src(a,out,b,when,off,gain,fx=false){
+  const s=a.createBufferSource(), g=a.createGain(); s.buffer=b; g.gain.value=gain; s.connect(g);
+  const mode=typeof fx==='string'?fx:fx?($('#filter')?.value||'clean'):'clean'; let tail=0, end=g, wobble=null, pitchNode=null, nodes=[];
+  const dispose=()=>{nodes.forEach(n=>{try{n.dispose()}catch{}})};
+  if(['deep','chipmunk'].includes(mode)&&ensureTone(a)){
+    pitchNode=new Tone.PitchShift(mode==='deep'?-7:8);pitchNode.windowSize=.05;pitchNode.wet.value=1;Tone.connect(g,pitchNode);end=pitchNode;nodes.push(pitchNode);
+  }
+  else if(mode==='deep')s.playbackRate.value=.72;
+  else if(mode==='chipmunk')s.playbackRate.value=1.35;
+  const connect=n=>{end.connect(n);end=n};
+  if(mode==='deep'||mode==='cave'){const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=mode==='deep'?360:1000;f.Q.value=mode==='deep'?1.1:.7;connect(f)}
+  if(mode==='chipmunk'){const f=a.createBiquadFilter();f.type='highpass';f.frequency.value=650;connect(f)}
+  if(mode==='alien'&&ensureTone(a)){
+    const af=new Tone.AutoFilter({frequency:5,baseFrequency:280,octaves:3});af.depth.value=.8;af.wet.value=1;af.start();Tone.connect(end,af);end=af;nodes.push(af);
+    const shape=a.createWaveShaper();shape.curve=Float32Array.from({length:256},(_,i)=>{const x=i*2/255-1;return Math.tanh(x*3)});connect(shape);
+  }else if(mode==='alien'){
+    const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=900;f.Q.value=1.5;connect(f);
+    const shape=a.createWaveShaper();shape.curve=Float32Array.from({length:256},(_,i)=>{const x=i*2/255-1;return Math.tanh(x*4)});connect(shape);
+    const depth=a.createGain();depth.gain.value=gain*.38;g.gain.value=gain*.62;
+    wobble=a.createOscillator();wobble.type='sine';wobble.frequency.value=6;wobble.connect(depth).connect(g.gain);
+  }
+  if(mode==='echo'||mode==='cave'){
+    const d=a.createDelay(1), fb=a.createGain(), wet=a.createGain(), dry=a.createGain(), mix=a.createGain();
+    d.delayTime.value=mode==='cave'?.24:.32;fb.gain.value=mode==='cave'?.48:.38;wet.gain.value=mode==='cave'?.48:.6;dry.gain.value=.75;
+    end.connect(dry);end.connect(d);d.connect(wet);d.connect(fb);fb.connect(d);dry.connect(mix);wet.connect(mix);mix.connect(out);end=mix;tail=mode==='cave'?1.8:1.2;
+  } else end.connect(out);
+  if(mode==='deep'||mode==='cave')tail=mode==='cave'?1.8:0;
+  let w=when+Math.max(off,0), sk=Math.max(-off,0); const n=a.currentTime; if(w<n){sk+=n-w; w=n}
+  if(sk<b.duration){ s.onended=dispose;s.start(w,sk); if(wobble){wobble.start(w);wobble.stop(w+(b.duration-sk)/s.playbackRate.value)} live.push({stop(){try{s.stop()}catch{};if(wobble)try{wobble.stop()}catch{};dispose()}}); return {stop(){try{s.stop()}catch{}}, end:w+(b.duration-sk)/s.playbackRate.value+tail} } return s;
+}
+function stopAll(){ live.forEach(s=>{try{s.stop()}catch{}}); live=[]; cancelAnimationFrame(raf); cancelAnimationFrame(lraf); if(wsnap) $('#wave').getContext('2d').putImageData(wsnap,0,0); try{gv&&gv.pause(); clips.forEach(c=>c.vid&&c.vid.pause())}catch{} }
+function playOne(b,off=0,gain=1,fx=false){ stopAll(); const a=ac(); a.resume(); src(a,a.destination,b,a.currentTime+.02,off,gain,fx); }
+const rate=()=>['deep','chipmunk'].includes($('#filter').value)&&!window.Tone?($('#filter').value==='deep'?.72:1.35):1;
+const win=c=>Math.max(c.audio.duration, c.take?c.take.duration/(rate())+Math.max(c.off,0)/1000:0)+.2;
+async function hearOriginal(c){stopAll();const a=ac();await a.resume();try{const b=c.autoTune?await autotuneBuffer(c,c.audio):c.audio;if(clips[cur]!==c)return;playOne(b,0,1,c.effectOriginal?$('#filter').value:false);liveVid(c,c.audio.duration)}catch{}}
+async function hearTake(c){if(!c.take){st('No recording for this clip yet.');return}stopAll();const a=ac();await a.resume();try{const b=c.autoTune?await autotuneBuffer(c,c.take):c.take;if(clips[cur]!==c)return;playOne(b,c.off/1000,$('#vol').value/100,true);liveVid(c,win(c))}catch{}}
+function env(buf,n,W,shift){
+  const d=buf.getChannelData(0), sr=buf.sampleRate, o=new Float32Array(n), per=W*sr/n, s0=Math.round(shift*sr);
+  for(let i=0;i<n;i++){const a=Math.max(Math.round(i*per)-s0,0), b=Math.min(Math.round((i+1)*per)-s0,d.length); let m=0,c=0; for(let j=a;j<b;j+=8){m+=d[j]*d[j];c++} o[i]=c?Math.sqrt(m/c):0}
+  return o;
+}
+function corr(a,b){
+  const n=a.length; let ma=0,mb=0; for(let i=0;i<n;i++){ma+=a[i];mb+=b[i]} ma/=n; mb/=n; let x=0,y=0,z=0;
+  for(let i=0;i<n;i++){const p=a[i]-ma,q=b[i]-mb;x+=p*q;y+=p*p;z+=q*q} return y&&z?x/Math.sqrt(y*z):0;
+}
+function score(c){ if(!c.take) return null; const W=win(c); return Math.round(Math.max(0,corr(env(c.audio,64,W,0),env(c.take,64,W,c.off/1000)))*100); }
+const grade=s=>s>=85?'PERFECT 🔥':s>=65?'GREAT ✨':s>=40?'NICE 👍':'TRY AGAIN 🎯';
+
+/* ---------- drawing ---------- */
+const frame=v=>v&&(v.tagName==='VIDEO'?v:v.querySelector&&v.querySelector('canvas'));
+const vready=v=>v&&(v.tagName==='VIDEO'?v.readyState>1&&v.videoWidth>0:!!(frame(v)&&frame(v).width));
+const vplay=v=>{try{Promise.resolve(v.play()).catch(()=>{})}catch{}};
+function drawScreen(c,v=null,caption=true,prog=null){
+  const g=$('#scr').getContext('2d'); g.fillStyle='#000'; g.fillRect(0,0,640,360);
+  const el=vready(v)?frame(v):(c&&(c.img||(vready(c.vid)?frame(c.vid):null)));
+  if(el){const w=el.videoWidth||el.naturalWidth||el.width, h=el.videoHeight||el.naturalHeight||el.height; if(w){const r=Math.min(640/w,360/h); g.drawImage(el,(640-w*r)/2,(360-h*r)/2,w*r,h*r)}}
+  if(c&&caption&&c.text){g.font='700 21px system-ui,sans-serif'; g.textAlign='center'; g.lineWidth=5; g.strokeStyle='#000'; g.fillStyle='#fff'; g.strokeText(c.text,320,342,600); g.fillText(c.text,320,342,600);
+    if(prog!==null){const w=Math.min(g.measureText(c.text).width,600); g.save(); g.beginPath(); g.rect(320-w/2,310,w*prog,50); g.clip(); g.fillStyle='#ffd24a'; g.fillText(c.text,320,342,600); g.restore()}}
+}
+async function startLive(c){
+  const v=c.vid||(gv&&c.start!=null?gv:null), t0=v===gv?c.start:0; if(!v) return 0;
+  try{v.currentTime=t0}catch{} vplay(v); const w=performance.now();
+  while(performance.now()-w<1500&&!(v.currentTime>t0+.02)) await sleep(15);
+  return Math.max(0,v.currentTime-t0);
+}
+function liveVid(c,dur,started){
+  cancelAnimationFrame(lraf); const v=c.vid||(gv&&c.start!=null?gv:null);
+  if(!v){ const t=performance.now(), f=()=>{const p=Math.min(1,(performance.now()-t)/1000/c.audio.duration); drawScreen(c,null,true,p); wavePH((performance.now()-t)/1000+phBase); if(performance.now()-t<dur*1000) lraf=requestAnimationFrame(f); else {drawScreen(c); drawWave()}}; f(); return }
+  if(!started){try{v.currentTime=v===gv?c.start:0}catch{} vplay(v)} const t=performance.now();
+  const f=()=>{drawScreen(c,v); wavePH((performance.now()-t)/1000+phBase); if(performance.now()-t<dur*1000) lraf=requestAnimationFrame(f); else {try{v.pause()}catch{} drawScreen(c); drawWave()}}; f();
+}
+function drawWave(){ wsnap=null;
+  const cv=$('#wave'), g=cv.getContext('2d'), w=cv.width, h=cv.height; g.clearRect(0,0,w,h);
+  g.strokeStyle='#2b2840'; g.beginPath(); g.moveTo(0,h/2); g.lineTo(w,h/2); g.stroke();
+  const c=clips[cur]; if(!c) return; const W=win(c);
+  [[c.audio,0,'#38bdf8'],[c.take,c.off/1000,'#ff3d71']].forEach(([b,s,col])=>{
+    if(!b) return; const e=env(b,180,W,s), mx=Math.max(...e,.01); g.fillStyle=col; g.globalAlpha=.7;
+    e.forEach((x,i)=>{const bh=Math.max(1,x/mx*h*.9); g.fillRect(i*w/180,h/2-bh/2,w/180-1,bh)});
+  });
+  g.globalAlpha=1; wsnap=g.getImageData(0,0,w,h);
+}
+function wavePH(t){
+  const cv=$('#wave'), g=cv.getContext('2d'), c=clips[cur]; if(!c||!wsnap) return;
+  const W=win(c), w=cv.width, h=cv.height, x=Math.max(0,Math.min(1,t/W))*w;
+  g.putImageData(wsnap,0,0); g.fillStyle='rgba(255,210,74,.10)'; g.fillRect(0,0,x,h);
+  if(liveLv.length){ g.fillStyle='rgba(255,61,113,.9)'; const bw=Math.max(2,.06/W*w); liveLv.forEach(([tt,p])=>{const bh=Math.max(2,Math.min(1,p*1.6)*h*.9); g.fillRect(tt/W*w,(h-bh)/2,bw,bh)}) }
+  g.fillStyle='#ffd24a'; g.fillRect(x-1,0,2,h); g.beginPath(); g.moveTo(x-6,0); g.lineTo(x+6,0); g.lineTo(x,8); g.fill();
+}
+
+/* ---------- UI state ---------- */
+function refresh(){
+  const c=clips[cur], done=clips.filter(x=>x.take).length;
+  const scs=clips.map(score).filter(x=>x!==null), avg=scs.length?Math.round(scs.reduce((a,b)=>a+b,0)/scs.length):null;
+  $('#cap').textContent=c?c.text||c.name:'Import a pack ZIP, or try the demo pack to get started.';
+  const s=c?score(c):null; $('#score').textContent=s===null?'Match --%':'Match '+s+'% · '+grade(s);
+  $('#prog').textContent=done+' / '+clips.length+' takes · overall match '+(avg===null?'--':avg)+'%';
+  $('#barf').style.width=(clips.length?done/clips.length*100:0)+'%';
+  const all=clips.length>0&&done===clips.length;
+  $('#watch').disabled=$('#exp').disabled=!clips.length; $('#hint').textContent=all?'All lines recorded. Time to watch!':'Lines you haven’t recorded use the original voice.';
+  $('#off').value=c?c.off:0; $('#offv').textContent=(c?c.off:0)+' ms';
+  $('#origfx').checked=!!(c&&c.effectOriginal); $('#origfx').disabled=!c;
+  $('#atclip').checked=!!(c&&c.autoTune); $('#atclip').disabled=!c;
+  const allTuned=clips.length>0&&clips.every(x=>x.autoTune), someTuned=clips.some(x=>x.autoTune);
+  $('#atall').checked=allTuned; $('#atall').indeterminate=someTuned&&!allTuned; $('#atall').disabled=!clips.length;
+  $('#list').innerHTML='';
+  clips.forEach((k,i)=>{
+    const li=document.createElement('li'); if(i===cur) li.className='on';
+    const tune=document.createElement('input');tune.type='checkbox';tune.checked=!!k.autoTune;tune.title='AutoTune this clip';tune.setAttribute('aria-label','AutoTune clip '+(i+1));tune.onclick=e=>e.stopPropagation();tune.onchange=e=>{k.autoTune=e.target.checked;refresh()};li.append(tune);
+    const n=document.createElement('b'), t=document.createElement('span'); n.textContent=i+1;const owner=roomState?.assignments?.[String(i)],ownerName=roomState?.players.find(p=>p.id===owner)?.name;t.textContent=(k.text||k.name)+(k.effectOriginal?'  🎛️':'')+(k.character?' · '+k.character:'')+(roomState?.started?' · '+(owner===roomPlayerId?'You':ownerName||'Unassigned'):'');if(roomState?.started&&owner!==roomPlayerId)li.style.opacity='.55';li.append(n,t);
+    if(k.take){const e=document.createElement('em'); e.textContent='✓ '+score(k)+'%'; li.append(e)}
+    li.onclick=()=>go(i); $('#list').append(li);
+  });
+  drawScreen(c); drawWave(); renderRoom();
+}
+function go(i){ if(rec||busy||!clips.length) return; stopAll(); cur=(i+clips.length)%clips.length; refresh(); }
+
+/* ---------- room multiplayer ---------- */
+function roomPack(){
+  const data=clips.map((c,i)=>({id:String(i),name:c.name,character:c.roomCharacter||c.character||'Unassigned',text:c.text||'',duration:c.audio.duration}));
+  const raw=JSON.stringify(data.map(c=>[c.name,c.character,c.text]));let h=2166136261;for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619)}
+  return {signature:(h>>>0).toString(16),clips:data};
+}
+function tokenFor(code){
+  try{let t=localStorage.getItem('dubgoon-room-'+code);if(!t){t=crypto.randomUUID();localStorage.setItem('dubgoon-room-'+code,t)}return t}catch{return 'p-'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
+}
+function roomConnected(){return roomIsHost?!!roomPeer&&!roomPeer.destroyed:!!roomHostConn?.open}
+function roomErrorMessage(err){st(err?.type==='unavailable-id'?'That room code is already in use. Try creating it again.':'Could not connect to the online room service. Check your internet and try again.')}
+function roomCreatePeer(code){return new Promise((resolve,reject)=>{if(typeof Peer!=='function')return reject(new Error('PeerJS failed to load. Check your internet connection and reload.'));const p=new Peer('dubgoon-'+code.toLowerCase());let done=false;p.on('open',()=>{done=true;resolve(p)});p.on('error',e=>{if(!done){done=true;reject(e)}else roomErrorMessage(e)})})}
+function roomAttachPeer(p){
+  roomPeer=p;
+  p.on('connection',conn=>{roomConns.set(conn.peer,conn);conn.on('data',msg=>roomHostMessage(conn,msg));conn.on('close',()=>{roomConns.delete(conn.peer);const player=roomState?.players.find(x=>x.peerId===conn.peer);if(player){player.connected=false;player.status='Disconnected';roomBroadcastState()}})});
+  p.on('error',roomErrorMessage);
+}
+function roomConnect(){if(roomConnected())return true;if(typeof Peer!=='function'){st('Could not load the online room connection. Check internet, then reload this page.');return false}return true}
+function roomSend(conn,msg){try{if(conn?.open)conn.send(msg)}catch{}}
+function roomBroadcastState(){
+  if(!roomIsHost||!roomState)return;
+  const online=[...roomConns.values()].filter(c=>c.open).map(c=>c.peer);
+  for(const p of roomState.players){if(p.id!==roomPlayerId)p.connected=online.includes(p.peerId)}
+  roomState.players.forEach(p=>{p.assignedCount=Object.values(roomState.assignments).filter(id=>id===p.id).length;p.doneCount=p.done.length});
+  roomState.sharedClipIds=[...roomTakes.keys()];
+  for(const c of roomConns.values())roomSend(c,{type:'state',state:structuredClone(roomState)});
+  renderRoom();refresh();
+}
+function roomRebuildAssignments(){
+  if(!roomIsHost||!roomState)return;
+  const online=roomState.players.filter(p=>p.connected),a={};
+  for(const c of roomState.clips){const p=online.find(x=>x.role&&x.role===c.character);if(p)a[c.id]=p.id}
+  const left=roomState.clips.filter(c=>!a[c.id]);if(roomState.autoRemaining&&online.length)left.forEach((c,i)=>a[c.id]=online[i%online.length].id);
+  roomState.assignments=a;
+}
+function roomReceiveTake(data){
+  (async()=>{try{const index=Number(data.clipId),c=clips[index];if(!c)return;const bytes=data.audio instanceof ArrayBuffer?data.audio:data.audio.buffer.slice(data.audio.byteOffset,data.audio.byteOffset+data.audio.byteLength);c.take=await ac().decodeAudioData(bytes);c.roomShared=true;refresh();renderRoom()}catch{st('A shared take arrived but could not be decoded in this browser.')}})();
+}
+function roomHostMessage(conn,msg){
+  if(!msg||typeof msg!=='object')return;
+  if(msg.type==='request'){
+    const player=roomState?.players.find(p=>p.peerId===conn.peer);
+    roomHandle(msg.event,msg.data||{},player?.id,conn).then(result=>roomSend(conn,{type:'ack',id:msg.id,result}));
+  }else if(msg.type==='take')roomReceiveTake(msg.data);
+}
+function roomClientMessage(msg){
+  if(!msg||typeof msg!=='object')return;
+  if(msg.type==='ack'){const resolve=roomReqs.get(msg.id);if(resolve){roomReqs.delete(msg.id);resolve(msg.result)}}
+  else if(msg.type==='state'){roomState=msg.state;roomApplyState()}
+  else if(msg.type==='take')roomReceiveTake(msg.data)
+  else if(msg.type==='premiere'){st('The room premiere starts now…');dub(false,msg.startAt)}
+  else if(msg.type==='closed'){st('The host closed the room.');roomLeave(false)}
+}
+function roomApplyState(){
+  if(roomState?.started&&clips.length){const assigned=clips.findIndex((c,i)=>roomState.assignments[String(i)]===roomPlayerId&&!roomState.sharedClipIds.includes(String(i)));if(assigned>=0&&(roomState.assignments[String(cur)]!==roomPlayerId||roomState.sharedClipIds.includes(String(cur))))cur=assigned}refresh();
+}
+function roomAck(event,data={}){
+  if(roomIsHost)return roomHandle(event,data,roomPlayerId,null);
+  return new Promise(resolve=>{if(!roomHostConn?.open)return resolve({ok:false,error:'Not connected to the room. Rejoin using the room code.'});const id=++roomReqSeq;roomReqs.set(id,resolve);roomHostConn.send({type:'request',id,event,data});setTimeout(()=>{if(roomReqs.has(id)){roomReqs.delete(id);resolve({ok:false,error:'Room host did not respond. Try again.'})}},12000)})
+}
+async function roomHandle(event,data,playerId,conn){
+  const room=roomState,player=room?.players.find(p=>p.id===playerId);if(!room)return{ok:false,error:'Room is no longer available.'};
+  const isHost=playerId===room.hostId;
+  if(event==='room:join'){
+    const token=String(data.token||'').slice(0,100);let p=room.players.find(x=>x.id===token);
+    if(!p&&room.players.length>=8)return{ok:false,error:'This room is full.'};
+    p||={id:token,name:String(data.name||'Player').slice(0,32),color:String(data.color||'#78b7ff'),role:null,status:'Joined',done:[],packReady:false,connected:true,peerId:conn?.peer,assignedCount:0,doneCount:0,currentClipId:null};
+    p.name=String(data.name||p.name).slice(0,32);p.color=String(data.color||p.color||'#78b7ff');p.peerId=conn?.peer;p.connected=true;p.status=p.role?'Character Selected':'Joined';if(!room.players.includes(p))room.players.push(p);roomRebuildAssignments();roomBroadcastState();
+    for(const take of roomTakes.values())roomSend(conn,{type:'take',data:take});return{ok:true,code:room.code,playerId:p.id,state:structuredClone(roomState)}
+  }
+  if(!player)return{ok:false,error:'Join the room first.'};
+  if(event==='room:pack'){
+    if(data.signature!==room.packSignature){player.packReady=false;roomBroadcastState();return{ok:true,ready:false,expected:room.packSignature}}
+    player.packReady=true;if(!room.started)player.status=player.role?'Character Selected':'Joined';roomBroadcastState();return{ok:true,ready:true}
+  }
+  if(event==='room:profile'){
+    player.name=String(data.name||'Player').trim().slice(0,32)||'Player';if(/^#[\da-f]{6}$/i.test(data.color||''))player.color=data.color;roomBroadcastState();return{ok:true}
+  }
+  if(event==='room:claim-role'){
+    if(room.started)return{ok:false,error:'Roles are locked after dubbing starts.'};if(!room.clips.some(c=>c.character===data))return{ok:false,error:'That character is not in this pack.'};if(room.players.some(p=>p.id!==player.id&&p.role===data))return{ok:false,error:'Someone already claimed that character.'};player.role=data;player.status='Character Selected';roomRebuildAssignments();roomBroadcastState();return{ok:true}
+  }
+  if(event==='room:auto-remaining'){
+    if(!isHost||room.started)return{ok:false,error:'Only the host can change this before the game starts.'};room.autoRemaining=!!data;roomRebuildAssignments();roomBroadcastState();return{ok:true}
+  }
+  if(event==='room:start'){
+    if(!isHost)return{ok:false,error:'Only the host can start the room.'};if(room.players.some(p=>p.connected&&!p.packReady))return{ok:false,error:'Everyone must import the same pack first.'};room.started=true;roomRebuildAssignments();if(Object.keys(room.assignments).length<room.clips.length){room.started=false;return{ok:false,error:'Some lines have no player. Claim remaining characters or enable “Give unclaimed lines to players”.'}}room.players.forEach(p=>p.status=p.done.length?'Done':'Character Selected');roomBroadcastState();return{ok:true}
+  }
+  if(event==='room:clip-status'){
+    if(room.started&&room.assignments[String(data.clipId)]===player.id){player.currentClipId=data.status==='Recording'?String(data.clipId):null;player.status=['Recording','Done','Character Selected','Joined'].includes(data.status)?data.status:'Joined';roomBroadcastState()}return{ok:true}
+  }
+  if(event==='room:submit-take'){
+    const id=String(data.clipId);if(!room.started||room.assignments[id]!==player.id)return{ok:false,error:'That clip is not assigned to you.'};const audio=data.audio;if(!(audio instanceof ArrayBuffer)&&!(audio instanceof Uint8Array))return{ok:false,error:'Could not share this audio take.'};if(audio.byteLength>12*1024*1024)return{ok:false,error:'Take exceeds the 12 MB room limit.'};const take={clipId:id,playerId:player.id,playerName:player.name,mime:data.mime||'audio/wav',audio};roomTakes.set(id,take);player.done=[...new Set([...player.done,id])];player.currentClipId=null;player.status=Object.keys(room.assignments).filter(k=>room.assignments[k]===player.id).every(k=>player.done.includes(k))?'Done':'Character Selected';for(const c of roomConns.values())roomSend(c,{type:'take',data:take});roomBroadcastState();return{ok:true,clip:room.clips[Number(id)]?.name}
+  }
+  if(event==='room:premiere'){
+    if(!isHost)return{ok:false,error:'Only the host can start the shared premiere.'};const missing=Object.keys(room.assignments).filter(id=>!roomTakes.has(id));if(missing.length)return{ok:false,error:`${missing.length} assigned clips still need shared takes.`};const startAt=Date.now()+10000;for(const c of roomConns.values())roomSend(c,{type:'premiere',startAt});return{ok:true}
+  }
+  if(event==='room:leave'){
+    if(isHost){for(const c of roomConns.values())roomSend(c,{type:'closed'});roomState=null;roomTakes.clear();roomPeer?.destroy();roomPeer=null;roomConns.clear();roomIsHost=false;return{ok:true}}
+    room.players=room.players.filter(p=>p.id!==player.id);roomRebuildAssignments();roomBroadcastState();return{ok:true}
+  }
+  return{ok:false,error:'Unknown room action.'}
+}
+function roomPackChanged(){if(roomConnected()&&roomCode&&clips.length)roomAck('room:pack',roomPack()).then(r=>{if(!r.ok)st(r.error||'Could not sync the pack.');else renderRoom()})}
+function roomCanRecord(c){if(!roomState?.started)return true;return roomState.assignments[String(clips.indexOf(c))]===roomPlayerId}
+function roomNext(direction){
+  if(!roomState?.started)return go(cur+direction);const shared=new Set(roomState.sharedClipIds),assigned=clips.map((c,i)=>i).filter(i=>roomState.assignments[String(i)]===roomPlayerId&&(direction<0||!shared.has(String(i))));
+  if(!assigned.length){st('All clips assigned to you have been shared.');return}const next=direction>0?(assigned.find(i=>i>cur)??assigned[0]):(assigned.filter(i=>i<cur).pop()??assigned[assigned.length-1]);go(next);
+}
+function setRoomClipStatus(status,c=clips[cur]){if(roomConnected()&&roomCode&&c)roomAck('room:clip-status',{clipId:String(clips.indexOf(c)),status})}
+function renderRoom(){
+  const live=$('#roomLive');live.classList.toggle('room-hidden',!roomCode);$('#roomCodeView').textContent=roomCode;
+  if(!roomCode){$('#roomCreate').disabled=$('#roomJoin').disabled=false;$('#roomJoin').textContent='Join';return}
+  $('#roomCreate').disabled=true;$('#roomJoin').disabled=roomConnected();$('#roomJoin').textContent=roomConnected()?'Connected':'Rejoin room';
+  const own=roomState?.players.find(p=>p.id===roomPlayerId), roles=roomState?.clips?.map(c=>c.character)||[];
+  const sel=$('#roomRole'),previous=sel.value;sel.innerHTML='<option value="">Choose a character</option>';
+  [...new Set(roles)].forEach(role=>{const o=document.createElement('option');o.value=role;o.textContent=role;sel.append(o)});sel.value=own?.role||previous;
+  const sig=clips.length?roomPack().signature:null;$('#roomPackState').textContent=own?.packReady?'Same pack ready':!sig?'Pack not loaded':roomState?.packSignature?'Pack mismatch · import the exact ZIP':'Checking pack…';
+  const total=Object.keys(roomState?.assignments||{}).length,shared=new Set(roomState?.sharedClipIds||[]),remaining=Math.max(0,total-shared.size);
+  const mine=Object.entries(roomState?.assignments||{}).filter(([,id])=>id===roomPlayerId).map(([id])=>id),myRemaining=mine.filter(id=>!shared.has(id)).length;
+  $('#roomProgress').textContent=roomState?.started?`${remaining} clips remaining · ${myRemaining} assigned to you · ${mine.length-myRemaining}/${mine.length} of your clips shared`:roomState?.clips?.length?`${roomState.clips.length} clips · claim a character, then wait for the host to start.`:'Import the same pack ZIP on each device.';
+  $('#autoRemainingLabel').classList.toggle('room-hidden',own?.id!==roomState?.hostId);
+  $('#autoRemaining').checked=!!roomState?.autoRemaining;
+  $('#roomStart').classList.toggle('room-hidden',own?.id!==roomState?.hostId||!!roomState?.started);
+  $('#roomPremiere').classList.toggle('room-hidden',own?.id!==roomState?.hostId||!roomState?.started);
+  const people=$('#roomPeople');people.innerHTML='';
+  for(const p of roomState?.players||[]){const card=document.createElement('div');card.className='room-person';const main=document.createElement('div');main.className='room-person-main';const avatar=document.createElement('span');avatar.className='room-avatar';avatar.style.background=p.color||'#78b7ff';avatar.textContent=(p.name||'?').trim().slice(0,1).toUpperCase();const text=document.createElement('div');text.className='room-person-text';const name=document.createElement('b');name.textContent=p.name+(p.id===roomState.hostId?' · Host':'');const detail=document.createElement('small');const clip=roomState.clips.find(c=>c.id===p.currentClipId);detail.textContent=(p.role||'No character claimed')+' · '+(clip?'Recording '+clip.name:`${p.doneCount}/${p.assignedCount} clips done`);const status=document.createElement('span');status.className='room-status';status.textContent=p.connected?p.status:'Disconnected';text.append(name,detail);main.append(avatar,text);card.append(main,status);people.append(card)}
+  const current=clips[cur];$('#roomSubmit').disabled=!roomState?.started||!current?.take||!roomCanRecord(current);
+}
+function wavForBuffer(buffer){
+  const channels=buffer.numberOfChannels,length=buffer.length,dataSize=length*channels*2,ab=new ArrayBuffer(44+dataSize),v=new DataView(ab),write=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  write(0,'RIFF');v.setUint32(4,36+dataSize,true);write(8,'WAVE');write(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);v.setUint32(24,buffer.sampleRate,true);v.setUint32(28,buffer.sampleRate*channels*2,true);v.setUint16(32,channels*2,true);v.setUint16(34,16,true);write(36,'data');v.setUint32(40,dataSize,true);
+  let o=44;for(let i=0;i<length;i++)for(let ch=0;ch<channels;ch++){const s=Math.max(-1,Math.min(1,buffer.getChannelData(ch)[i]));v.setInt16(o,s<0?s*32768:s*32767,true);o+=2}return new Uint8Array(ab);
+}
+async function copyRoomText(text){try{await navigator.clipboard.writeText(text);st('Copied to clipboard.')}catch{st('Could not copy automatically. Select and copy: '+text)}}
+function roomInvite(){return location.origin==='null'?'Open this same HTML file and enter code '+roomCode:location.origin+location.pathname+'?room='+roomCode}
+
+/* ---------- loading packs ---------- */
+function mkMedia(tag,blob){
+  return new Promise(res=>{
+    const e=document.createElement(tag), u=URL.createObjectURL(blob); setTimeout(()=>res(null),9000);
+    if(tag==='img'){e.onload=()=>res(e);e.onerror=()=>res(null);e.src=u}
+    else{e.muted=true;e.playsInline=true;e.preload='auto';e.onloadeddata=()=>res(e.videoWidth>0?e:null);e.onerror=()=>res(null);e.src=u}
+  });
+}
+let ogvP; const loadOgv=()=>ogvP||(ogvP=new Promise(r=>{const x=document.createElement('script'); x.src='https://cdn.jsdelivr.net/npm/ogv@1.9.0/dist/ogv.js';
+  x.onload=()=>{try{OGVLoader.base='https://cdn.jsdelivr.net/npm/ogv@1.9.0/dist'; r(!!window.OGVPlayer)}catch{r(false)}}; x.onerror=()=>r(false); document.head.append(x)}));
+async function mkVid(blob,ext){
+  const nat=await mkMedia('video',blob); if(nat) return nat;
+  if(ext!=='ogv'||!(await loadOgv())) return null;
+  return new Promise(res=>{try{const p=new OGVPlayer(); p.muted=true; p.style.cssText='width:320px;height:180px'; $('#hid').append(p);
+    p.addEventListener('loadedmetadata',()=>res(p)); p.addEventListener('error',()=>res(null)); p.src=URL.createObjectURL(blob); setTimeout(()=>res(null),15000)}catch{res(null)}});
+}
+const vtype=e=>e==='ogv'?'video/ogg':'video/'+e;
+const ini=t=>{const g=k=>{const m=t.match(new RegExp('^\\s*'+k+'\\s*=\\s*(.*)$','im')); return m?m[1].trim().replace(/^"|"$/g,''):''};let character=g('character')||g('speaker')||g('char');if(!character){const d=g('dub_characters');try{const list=JSON.parse(d);if(Array.isArray(list))character=String(list[0]||'')}catch{const m=d.match(/^\[\s*"?([^",\]]+)/);if(m)character=m[1].trim()}};
+  return {cap:g('caption'), character, ts:(g('dub_timestamps').match(/-?\d+(\.\d+)?/g)||[]).map(Number)}};
+async function loadZip(file){
+  st('Reading pack…');
+  try{
+    const z=await JSZip.loadAsync(file), g={}, ex={}; let man=null,packTitle='';
+    for(const [p,f] of Object.entries(z.files)){
+      if(f.dir||/(^|\/)(__MACOSX|\.)/.test(p)) continue;
+      const m=p.match(/^(.*)\.([A-Za-z0-9]+)$/); if(!m) continue;
+      (g[m[1]]=g[m[1]]||{})[m[2].toLowerCase()]=f; ex[m[2].toLowerCase()]=(ex[m[2].toLowerCase()]||0)+1;
+      if(!man&&m[2].toLowerCase()==='json'){try{man=JSON.parse(await f.async('string'))}catch{}}
+      if(!packTitle&&m[1].toLowerCase().endsWith('/_pack_info')&&m[2].toLowerCase()==='ini'){const info=await f.async('string');packTitle=(info.match(/^\s*title\s*=\s*["']?([^"'\r\n]+)/im)||[])[1]?.trim()||''}
+    }
+    const out=[]; let bg=null, gf=null, gext='';
+    for(const k of Object.keys(g).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){
+      const o=g[k], ext=l=>l.find(e=>o[e]), ae=ext(AE), ie=ext(IE), ve=ext(VE), txt=o.txt||o.ini;
+      if(!ae){ if(ve&&!gf){gf=o[ve];gext=ve} continue }
+      const buf=await ac().decodeAudioData(await o[ae].async('arraybuffer'));
+      if(!txt&&!ie&&!ve&&/back|music|bgm|bed|track/i.test(k)){bg=buf;continue}
+      const raw=txt?(await txt.async('string')).trim():'', p=raw?ini(raw):null, parts=k.split('/');
+      const c={name:parts.pop(),character:p?.character||parts[parts.length-1]||'Unassigned',text:p?.cap||raw,audio:buf,take:null,off:0}; if(p&&p.ts.length) c.start=p.ts[0];
+      if(ie) c.img=await mkMedia('img',new Blob([await o[ie].async('arraybuffer')]));
+      if(ve) c.vid=await mkVid(new Blob([await o[ve].async('arraybuffer')],{type:vtype(ve)}),ve);
+      out.push(c);
+    }
+    if(!out.length){st('No clips found. Each clip needs an audio file, plus optional image, video and .txt with the same name.');return}
+    gv=null; let note='';
+    const roleNames=new Set(out.map(c=>(c.character||'').trim().toLowerCase()));
+    if(/tobi\s*madara.*switch\s*voices/i.test(packTitle)&&roleNames.has('tobi')&&roleNames.has('madara')&&roleNames.has('zetsu')){out.forEach(c=>{if((c.character||'').trim().toLowerCase()==='madara')c.roomCharacter='Tobi'});note=' Madara’s reveal line is included under the Tobi room role.'}
+    if(gf){ gv=await mkVid(new Blob([await gf.async('arraybuffer')],{type:vtype(gext)}),gext); note+=gv?' Full scene video loaded.':' The scene video could not be decoded by this browser (try Chrome, Edge or Firefox).'; }
+    const arr=Array.isArray(man)?man:man&&Object.values(man).find(Array.isArray), sk=['start','startTime','start_time','begin','time','at','from','in','offset'];
+    if(arr&&arr.length) out.forEach((c,i)=>{const o=arr[i]; if(o&&typeof o==='object'){const k=sk.find(k=>typeof o[k]==='number'); if(k) c.start=o[k]>1000?o[k]/1000:o[k]}});
+    clips=out; backing=bg; cur=0; $('#result').innerHTML=''; refresh(); roomPackChanged();
+    const nv=out.filter(c=>c.vid).length, vf=Object.keys(ex).some(k=>VE.includes(k)); if(nv) note+=' '+nv+' clip videos ready.'; if(vf&&!gv&&!nv) note+=' ⚠ Video files found but this browser could not play them. Try Firefox.'; if(!vf) note+=' This pack has no video, only still images.';
+    st('Loaded '+out.length+' clips'+(bg?' with a backing track':'')+'.'+note+' Files: '+Object.entries(ex).map(([k,v])=>k+'×'+v).join(' ')+'. Press Start recording.');
+  }catch(e){ st('Could not read that ZIP: '+e.message) }
+}
+function demo(){
+  const a=ac(), sr=a.sampleRate, lines=['Hello there, you must be the new recruit.','The mission starts at dawn.','Do you really trust him?','We’ve got company. Run!'];
+  clips=lines.map((t,i)=>{
+    const d=1.8+i*.3, b=a.createBuffer(1,Math.floor(sr*d),sr), x=b.getChannelData(0);
+    for(let j=0;j<x.length;j++){const s=j/sr, syl=Math.max(0,Math.sin(s*Math.PI*(2.2+i*.4))); x[j]=Math.sin(2*Math.PI*(140+30*Math.sin(s*3+i))*s)*syl*.4*(s<d-.1?1:0)}
+    const cv=document.createElement('canvas'); cv.width=640; cv.height=360; const g=cv.getContext('2d');
+    const gr=g.createLinearGradient(0,0,640,360); gr.addColorStop(0,'hsl('+(i*70+220)+' 60% 30%)'); gr.addColorStop(1,'hsl('+(i*70+290)+' 60% 12%)'); g.fillStyle=gr; g.fillRect(0,0,640,360);
+    g.fillStyle='rgba(255,255,255,.22)'; g.font='bold 110px sans-serif'; g.textAlign='center'; g.fillText('Scene '+(i+1),320,210);
+    return {name:'demo'+(i+1),character:i%2?'Nova':'Riley',text:t,audio:b,img:cv,take:null,off:0};
+  });
+  gv=null; backing=null; cur=0; $('#result').innerHTML=''; refresh(); roomPackChanged(); st('Demo loaded. The “voice” is a synthetic tone. Record your own over it.');
+}
+
+/* ---------- recording: 3-2-1 countdown, mic stays open ---------- */
+const wkInit=a=>wkP||(wkP=(async()=>{ if(!a.audioWorklet) return false; try{
+  const code="class R extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0]; if(c) this.port.postMessage(c.slice(0)); return true}} registerProcessor('rec-proc',R)";
+  await a.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'application/javascript'}))); return true }catch{ return false }})());
+function startPCM(){
+  const a=ac(), ch=[], z=a.createGain(); z.gain.value=0; let n0;
+  if(wkOK){ n0=new AudioWorkletNode(a,'rec-proc',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'}); n0.port.onmessage=e=>ch.push(e.data) }
+  else { n0=a.createScriptProcessor(4096,1,1); n0.onaudioprocess=e=>ch.push(new Float32Array(e.inputBuffer.getChannelData(0))) }
+  msrc.connect(n0); n0.connect(z); z.connect(a.destination);
+  return async()=>{ await sleep(80); try{msrc.disconnect(n0)}catch{} try{n0.disconnect()}catch{} n0.onaudioprocess=null; if(n0.port) n0.port.onmessage=null;
+    const n=ch.reduce((t,x)=>t+x.length,0), d=new Float32Array(n), b=a.createBuffer(1,Math.max(n,1),a.sampleRate); let o=0; ch.forEach(x=>{d.set(x,o);o+=x.length}); b.copyToChannel(d,0); return b };
+}
+async function toggleRec(){
+  if(busy) return;
+  if(rec){rec.stop();return}
+  if(!clips.length){st('Load a pack first.');return}
+  if(roomState?.started&&!roomCanRecord(clips[cur])){st('This line is assigned to another player. Use the clip list to find one assigned to you.');return}
+  busy=true; stopAll();
+  try{ await getMic(); await ac().resume() }catch(e){ busy=false; st('Mic error: '+e.name+'. Allow the microphone for this site, then press record again.'); return }
+  const c=clips[cur];let originalAudio=c.audio;
+  if(c.autoTune){try{originalAudio=await autotuneBuffer(c,c.audio)}catch{busy=false;return}}
+  const pv=c.vid||(gv&&c.start!=null?gv:null);
+  for(let n=3;n>0;n--){ $('#count').textContent=n; beep(n==1?880:600); if(n==1&&pv){try{pv.currentTime=pv===gv?c.start:0}catch{}} await sleep(800) }
+  $('#count').textContent='';
+  const a=ac(), delta=await startLive(c); busy=false;
+  if($('#duck').checked) src(a,a.destination,originalAudio,a.currentTime+.01,-delta,1,c.effectOriginal?$('#filter').value:false);
+  const fin=startPCM(); let done=false;
+  phBase=delta; liveLv=[]; liveVid(c,c.audio.duration+1.2-delta,true); setRoomClipStatus('Recording',c);
+  const r=rec={stop:async()=>{
+    if(done) return; done=true; rec=null; phBase=0; liveLv=[]; stopAll();
+    $('#screen').classList.remove('rec'); $('#rec').classList.remove('live'); $('#rec').textContent='● Start recording';
+    const b=await fin(), d=b.getChannelData(0); let pk=0; for(let i=0;i<d.length;i++) pk=Math.max(pk,Math.abs(d[i]));
+    if(b.duration<.2||pk<.004){ st('No sound captured. Pick the right microphone in Mic settings and watch the level meter, then record again.'); refresh(); return }
+    if($('#nm').checked){const k=Math.min(8,.9/pk); if(k>1.05) for(let i=0;i<d.length;i++) d[i]*=k}
+    c.take=b; c.roomShared=false; c.dl=delta; c.off=defOff+Math.round(delta*1000); setRoomClipStatus('Character Selected',c); st('Take saved ('+b.duration.toFixed(1)+'s). Review it, then share it with the room.'); refresh();renderRoom();
+    if($('#ap').checked) hearTake(c);
+    if($('#auto').checked&&cur<clips.length-1){ await sleep(900); if(clips[cur]===c&&!rec&&!busy) go(cur+1) }
+  }};
+  recT=performance.now(); $('#screen').classList.add('rec'); $('#rec').classList.add('live'); $('#rec').textContent='■ Stop';
+  setTimeout(()=>{ if(rec===r) r.stop() },(c.audio.duration+1.2-delta)*1000);
+}
+
+/* ---------- dub playback + export ---------- */
+async function dub(exp,scheduledStart=null){
+  stopAll(); const a=ac(); await a.resume(); const keep=cur;
+  const dest=a.createMediaStreamDestination(), out=a.createGain(); out.connect(a.destination); if(exp) out.connect(dest);
+  const vol=$('#vol').value/100; let seg=[], total=0, a0;
+  if(gv&&gv.duration){ const V=gv.duration; seg=clips.map((c,i)=>c.start!=null?c.start:V/clips.length*i); total=Math.max(V,...seg.map((s,i)=>s+win(clips[i]))) }
+  else if($('#tl').checked&&clips.every(c=>c.start!=null)){ seg=clips.map(c=>c.start); total=Math.max(...seg.map((s,i)=>s+win(clips[i])))+.5 }
+  else { let t=0; seg=clips.map(c=>{const s=t; t+=win(c); return s}); total=t }
+  if(clips.some(c=>c.take||c.effectOriginal)&&['echo','cave'].includes($('#filter').value)) total+=2;
+  st('Getting ready…');
+  const audioForClips=[];
+  try{for(let i=0;i<clips.length;i++){const c=clips[i],raw=c.take||c.audio;audioForClips[i]=c.autoTune?await autotuneBuffer(c,raw):raw}}catch{st('AutoTune could not process a clip. Check your connection, then retry or switch AutoTune off for that clip.');return}
+  if(gv&&gv.duration){
+    if(scheduledStart)await sleep(Math.max(0,scheduledStart-Date.now()));
+    try{gv.currentTime=0}catch{} await sleep(300); vplay(gv); const w=performance.now();
+    while(performance.now()-w<3000&&!(gv.currentTime>.03)) await sleep(10);
+    a0=a.currentTime-gv.currentTime;
+  } else a0=a.currentTime+Math.max(.5,scheduledStart?Math.max(0,(scheduledStart-Date.now())/1000):.5);
+  clips.forEach((c,i)=>src(a,out,audioForClips[i],a0+seg[i],c.take?c.off/1000:0,c.take?vol:1,c.take?true:(c.effectOriginal?$('#filter').value:false)));
+  if(backing) src(a,out,backing,a0,0,.35);
+  let mr, chunks=[], mt='';
+  if(exp){
+    const strm=new MediaStream([...$('#scr').captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
+    mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+    mr=new MediaRecorder(strm,mt?{mimeType:mt}:undefined); mr.ondataavailable=e=>chunks.push(e.data); mr.start();
+    st('Exporting in real time. Keep this tab open and in front…');
+  }else st('Playing your dub…');
+  let last=-1, lastDraw=0;
+  const tick=()=>{
+    const el=a.currentTime-a0;
+    if(el>=total+.3){ stopAll(); finish(); return }
+    let i=0; seg.forEach((s,k)=>{if(el>=s)i=k}); const c=clips[i];
+    if(!gv&&i!==last&&c.vid){ last=i; try{c.vid.currentTime=0}catch{} vplay(c.vid); }
+    cur=i;
+    const now=performance.now();
+    if(now-lastDraw>=33){lastDraw=now;const vv=gv||c.vid;drawScreen(c,vv,true,vv?null:Math.min(1,Math.max(0,(el-seg[i])/(c.take?c.take.duration:c.audio.duration))))}
+    raf=requestAnimationFrame(tick);
+  };
+  const finish=()=>{ cur=keep;
+    if(!exp){ st('Dub finished.'); refresh(); return }
+    mr.onstop=()=>{
+      const blob=new Blob(chunks,{type:mt||'video/webm'}), name='my-dub.'+(mt.includes('mp4')?'mp4':'webm'), u=URL.createObjectURL(blob);
+      const box=$('#result'); box.innerHTML=''; const v=document.createElement('video'); v.controls=true; v.src=u; box.append(v);
+      const l=document.createElement('a'); l.href=u; l.download=name; l.textContent='Download '+name; l.style.cssText='display:block;margin:8px 0;color:#3dffb0'; box.append(l); l.click();
+      st('Export finished. Your download should start; use the link below if it does not.'); refresh();
+    };
+    mr.stop();
+  };
+  tick();
+}
+
+/* ---------- events ---------- */
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{ if(e.target.files[0]) loadZip(e.target.files[0]); e.target.value='' };
+$('#demo').onclick=demo;
+$('#hear').onclick=()=>{const c=clips[cur]; if(c) hearOriginal(c)};
+$('#rec').onclick=toggleRec;
+$('#play').onclick=()=>{const c=clips[cur]; if(c) hearTake(c)};
+$('#prev').onclick=()=>roomNext(-1); $('#next').onclick=()=>roomNext(1);
+$('#upl').onclick=()=>clips.length?$('#tf').click():st('Load a pack first.');
+$('#tf').onchange=async e=>{const f=e.target.files[0]; e.target.value=''; const c=clips[cur]; if(!f||!c) return;
+  try{c.take=await ac().decodeAudioData(await f.arrayBuffer()); c.off=0; st('Take loaded from file.'); refresh()}catch{st('Could not read that audio file.')}};
+$('#watch').onclick=()=>dub(false); $('#exp').onclick=()=>dub(true);
+$('#fs').onclick=()=>$('#screen').requestFullscreen&&$('#screen').requestFullscreen();
+$('#off').oninput=e=>{const c=clips[cur]; if(!c) return; c.off=+e.target.value; defOff=c.off-Math.round((c.dl||0)*1000); defSet=true; refresh()};
+$('#origfx').onchange=e=>{const c=clips[cur]; if(c){c.effectOriginal=e.target.checked;refresh()}};
+$('#atclip').onchange=e=>{const c=clips[cur];if(c){c.autoTune=e.target.checked;refresh()}};
+$('#atall').onchange=e=>{clips.forEach(c=>c.autoTune=e.target.checked);refresh()};
+document.addEventListener('keydown',e=>{
+  if($('#micd').open||/SELECT|TEXTAREA/.test(e.target.tagName)||(e.target.tagName==='INPUT'&&/text|number/.test(e.target.type))) return;
+  const k=e.key.toLowerCase(), c=clips[cur];
+  if(k==='r') toggleRec();
+  else if(k==='h'){ if(c&&!rec&&!busy) hearOriginal(c) }
+  else if(k==='j'){ if(c&&!rec&&!busy) hearTake(c) }
+  else if(e.key==='ArrowRight') go(cur+1); else if(e.key==='ArrowLeft') go(cur-1);
+});
+$('#micb').onclick=async()=>{
+  try{ await getMic(); const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+    $('#micsel').innerHTML='<option value="">Default</option>'; ds.forEach(d=>{const o=document.createElement('option'); o.value=d.deviceId; o.textContent=d.label||'Microphone'; $('#micsel').append(o)}); $('#micsel').value=mic.dev;
+  }catch(e){ st('Microphone blocked: allow it in your browser’s site settings.') }
+  $('#micd').showModal();
+};
+$('#micok').onclick=()=>{mic={dev:$('#micsel').value,ec:$('#ec').checked,ns:$('#ns').checked,ag:$('#ag').checked}; dropMic(); $('#micd').close();
+  getMic().then(()=>{const t=ms.getAudioTracks()[0].getSettings(), f=v=>v?'on':'off'; st('Mic applied: '+(t.label||ms.getAudioTracks()[0].label)+' · echo '+f(t.echoCancellation)+', noise reduction '+f(t.noiseSuppression)+', auto volume '+f(t.autoGainControl))}).catch(e=>st('Mic error: '+e.name))};
+$('#mtest').onclick=async()=>{ const b=$('#mtest'); try{ await getMic(); const fin=startPCM(); b.textContent='Speak now…'; await sleep(2500); const t=await fin(); b.textContent='Playing back…'; playOne(t,0,1); await sleep(t.duration*1000+200) }catch(e){ st('Mic test failed: '+e.name) } b.textContent='Test mic (2.5 s)' };
+$('#roomCreate').onclick=async()=>{
+  if(!clips.length){st('Load a voice pack before creating a room.');return}if(!roomConnect())return;
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';roomCode=Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join('');roomPlayerId='p-'+crypto.randomUUID();roomToken=roomPlayerId;roomIsHost=true;
+  try{const peer=await roomCreatePeer(roomCode);roomAttachPeer(peer);const pack=roomPack();roomState={code:roomCode,hostId:roomPlayerId,started:false,autoRemaining:$('#autoRemaining').checked,packSignature:pack.signature,clips:pack.clips,assignments:{},players:[{id:roomPlayerId,name:$('#roomName').value.trim()||'Host',color:$('#roomColor').value,role:null,status:'Joined',done:[],packReady:true,connected:true,peerId:peer.id,assignedCount:0,doneCount:0,currentClipId:null}],sharedClipIds:[]};roomTakes.clear();roomRebuildAssignments();try{localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}$('#roomCode').value=roomCode;roomBroadcastState();st('Room created. Share the invite link or room code with your friends.')}catch(e){roomCode='';roomIsHost=false;roomErrorMessage(e)}
+};
+$('#roomJoin').onclick=async()=>{
+  if(!roomConnect())return;const code=$('#roomCode').value.trim().toUpperCase();if(!code){st('Enter a room code first.');return}
+  const token=tokenFor(code);if(roomPeer&&!roomConnected())roomPeer.destroy();roomPeer=null;roomHostConn=null;roomCode=code;roomPlayerId=token;roomToken=token;roomIsHost=false;
+  try{if(typeof Peer!=='function')throw new Error('PeerJS failed to load. Check your internet connection and reload.');const p=new Peer();roomPeer=p;await new Promise((resolve,reject)=>{p.once('open',resolve);p.once('error',reject)});roomHostConn=p.connect('dubgoon-'+code.toLowerCase(),{reliable:true});await new Promise((resolve,reject)=>{roomHostConn.once('open',resolve);roomHostConn.once('error',reject);setTimeout(()=>reject(new Error('Room not found or host is offline.')),15000)});roomHostConn.on('data',roomClientMessage);roomHostConn.on('close',()=>{if(roomCode){st('Disconnected from the room host. Rejoin with the room code.');if(roomState)roomState.players=roomState.players.map(p=>p.id===roomPlayerId?{...p,connected:false,status:'Disconnected'}:p);renderRoom()}});const result=await roomAck('room:join',{code,name:$('#roomName').value.trim()||'Player',color:$('#roomColor').value,token});if(!result.ok)throw new Error(result.error);roomState=result.state||roomState;try{localStorage.setItem('dubgoon-room-'+roomCode,token)}catch{}roomPackChanged();renderRoom();st('Joined room '+roomCode+'. Import the same pack as the host.')}catch(e){st(e.message||'Could not join that room. Check the code and internet connection.');roomPeer?.destroy();roomPeer=null;roomHostConn=null;roomCode='';roomState=null;roomIsHost=false;renderRoom()}
+};
+$('#roomClaim').onclick=async()=>{if(!roomConnected()||!$('#roomRole').value)return;const r=await roomAck('room:claim-role',$('#roomRole').value);st(r.ok?'Character claimed.':r.error)};
+['roomName','roomColor'].forEach(id=>$('#'+id).addEventListener('change',()=>{if(roomConnected()&&roomCode)roomAck('room:profile',{name:$('#roomName').value.trim(),color:$('#roomColor').value})}));
+$('#autoRemaining').onchange=async e=>{if(!roomConnected())return;const r=await roomAck('room:auto-remaining',e.target.checked);if(!r.ok)st(r.error)};
+$('#roomStart').onclick=async()=>{if(!roomConnected())return;const r=await roomAck('room:start');st(r.ok?'Dubbing started. Record and share your assigned clips.':r.error)};
+$('#roomCopyCode').onclick=()=>copyRoomText(roomCode);
+$('#roomCopyLink').onclick=()=>copyRoomText(roomInvite());
+$('#roomSubmit').onclick=async()=>{
+  const c=clips[cur];if(!c?.take||!roomConnected())return;const wav=wavForBuffer(c.take),result=await roomAck('room:submit-take',{clipId:String(cur),mime:'audio/wav',audio:wav.buffer});
+  st(result.ok?'Take shared with the room.':result.error);renderRoom();
+};
+$('#roomPremiere').onclick=async()=>{if(!roomConnected())return;const r=await roomAck('room:premiere');if(!r.ok)st(r.error)};
+async function roomLeave(send=true){if(send&&roomConnected())await roomAck('room:leave');try{localStorage.removeItem('dubgoon-room-'+roomCode)}catch{}roomPeer?.destroy();roomPeer=null;roomHostConn=null;roomConns.clear();roomReqs.clear();roomCode='';roomPlayerId='';roomToken='';roomState=null;roomTakes.clear();roomIsHost=false;renderRoom();refresh()}
+$('#roomLeave').onclick=async()=>{await roomLeave();st('You left the room.')};
+const invitedRoom=new URLSearchParams(location.search).get('room');if(invitedRoom)$('#roomCode').value=invitedRoom.toUpperCase();
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.remove('drag'); if(t==='drop'&&e.dataTransfer.files[0]) loadZip(e.dataTransfer.files[0])}));
+refresh();
+</script>
+</body>
+</html>
+
