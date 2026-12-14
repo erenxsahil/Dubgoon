@@ -1,5 +1,7 @@
 # DubGoon
 
+🚀 **[Open DubGoon](https://erenxsahil.github.io/Dubgoon/)**
+
 DubGoon is a single-page browser voice-over and dubbing studio. GitHub Actions deploys this folder to GitHub Pages on pushes to `main`.
 
 ## Publish
