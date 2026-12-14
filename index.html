@@ -149,7 +149,7 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
 <script>
 const $=s=>document.querySelector(s), st=t=>{$('#status').textContent=t}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:false,ns:false,ag:false};
-let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map();
+let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map(),roomRxTransfers=new Map(),roomDecodeTasks=new Map();
 const ac=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
 let toneAC=null;
 function ensureTone(a){if(!window.Tone)return false;if(toneAC!==a){Tone.setContext(a);toneAC=a}return true}
@@ -340,6 +340,42 @@ function roomAttachPeer(p){
 }
 function roomConnect(){if(roomConnected())return true;if(typeof Peer!=='function'){st('Could not load the online room connection. Check internet, then reload this page.');return false}return true}
 function roomSend(conn,msg){try{if(conn?.open)conn.send(msg)}catch{}}
+const ROOM_CHUNK_BYTES=32*1024;
+function roomSendTake(conn,take){
+  if(!conn?.open)return;
+  const bytes=take.audio instanceof ArrayBuffer?new Uint8Array(take.audio):new Uint8Array(take.audio.buffer,take.audio.byteOffset,take.audio.byteLength);
+  const transferId=crypto.randomUUID(),parts=Math.ceil(bytes.byteLength/ROOM_CHUNK_BYTES);
+  roomSend(conn,{type:'takeStart',transferId,clipId:String(take.clipId),mime:take.mime||'audio/wav',parts,totalBytes:bytes.byteLength});
+  for(let i=0;i<parts;i++){const chunk=bytes.slice(i*ROOM_CHUNK_BYTES,Math.min(bytes.length,(i+1)*ROOM_CHUNK_BYTES));roomSend(conn,{type:'takeChunk',transferId,index:i,audio:chunk.buffer})}
+  roomSend(conn,{type:'takeEnd',transferId});
+}
+function roomJoinChunks(parts,totalBytes){
+  if(!parts.length||parts.some((p,i)=>p.index!==i))throw new Error('Missing audio chunks');
+  const chunks=parts.sort((a,b)=>a.index-b.index).map(p=>p.audio instanceof ArrayBuffer?new Uint8Array(p.audio):new Uint8Array(p.audio.buffer,p.audio.byteOffset,p.audio.byteLength));
+  const size=chunks.reduce((n,c)=>n+c.byteLength,0);if(size!==totalBytes)throw new Error('Incomplete audio transfer');
+  const joined=new Uint8Array(size);let offset=0;for(const chunk of chunks){joined.set(chunk,offset);offset+=chunk.byteLength}return joined.buffer;
+}
+function roomTakeTransferMessage(conn,msg){
+  const key=conn.peer+':'+msg.transferId;
+  if(msg.type==='takeStart'){
+    if(!Number.isInteger(msg.parts)||msg.parts<1||msg.parts>400||msg.totalBytes>12*1024*1024)return;
+    roomRxTransfers.set(key,{direction:msg.direction||'download',requestId:msg.requestId,clipId:String(msg.clipId),mime:msg.mime||'audio/wav',parts:[],expected:msg.parts,totalBytes:msg.totalBytes});return;
+  }
+  const transfer=roomRxTransfers.get(key);if(!transfer)return;
+  if(msg.type==='takeChunk'){
+    if(Number.isInteger(msg.index)&&msg.index>=0&&msg.index<transfer.expected)transfer.parts[msg.index]={index:msg.index,audio:msg.audio};return;
+  }
+  if(msg.type==='takeEnd'){
+    roomRxTransfers.delete(key);
+    try{
+      const audio=roomJoinChunks(transfer.parts.filter(Boolean),transfer.totalBytes);
+      if(transfer.direction==='upload'){
+        const player=roomState?.players.find(p=>p.peerId===conn.peer);
+        roomHandle('room:submit-take',{clipId:transfer.clipId,mime:transfer.mime,audio},player?.id,conn).then(result=>roomSend(conn,{type:'ack',id:transfer.requestId,result}));
+      }else roomReceiveTake({clipId:transfer.clipId,mime:transfer.mime,audio});
+    }catch{if(transfer.direction==='upload')roomSend(conn,{type:'ack',id:transfer.requestId,result:{ok:false,error:'Audio transfer was incomplete. Please share that take again.'}})}
+  }
+}
 function roomBroadcastState(){
   if(!roomIsHost||!roomState)return;
   const online=[...roomConns.values()].filter(c=>c.open).map(c=>c.peer);
@@ -357,21 +393,22 @@ function roomRebuildAssignments(){
   roomState.assignments=a;
 }
 function roomReceiveTake(data){
-  (async()=>{try{const index=Number(data.clipId),c=clips[index];if(!c)return;const bytes=data.audio instanceof ArrayBuffer?data.audio:data.audio.buffer.slice(data.audio.byteOffset,data.audio.byteOffset+data.audio.byteLength);c.take=await ac().decodeAudioData(bytes);c.roomShared=true;refresh();renderRoom()}catch{st('A shared take arrived but could not be decoded in this browser.')}})();
+  const task=(async()=>{try{const index=Number(data.clipId),c=clips[index];if(!c)return;const bytes=data.audio instanceof ArrayBuffer?data.audio:data.audio.buffer.slice(data.audio.byteOffset,data.audio.byteOffset+data.audio.byteLength);c.take=await ac().decodeAudioData(bytes.slice(0));c.roomShared=true;refresh();renderRoom()}catch{st('A shared take arrived but could not be decoded in this browser.')}})();
+  roomDecodeTasks.set(String(data.clipId),task);task.finally(()=>{if(roomDecodeTasks.get(String(data.clipId))===task)roomDecodeTasks.delete(String(data.clipId))});return task;
 }
 function roomHostMessage(conn,msg){
   if(!msg||typeof msg!=='object')return;
   if(msg.type==='request'){
     const player=roomState?.players.find(p=>p.peerId===conn.peer);
     roomHandle(msg.event,msg.data||{},player?.id,conn).then(result=>roomSend(conn,{type:'ack',id:msg.id,result}));
-  }else if(msg.type==='take')roomReceiveTake(msg.data);
+  }else if(['takeStart','takeChunk','takeEnd'].includes(msg.type))roomTakeTransferMessage(conn,msg);
 }
 function roomClientMessage(msg){
   if(!msg||typeof msg!=='object')return;
   if(msg.type==='ack'){const resolve=roomReqs.get(msg.id);if(resolve){roomReqs.delete(msg.id);resolve(msg.result)}}
   else if(msg.type==='state'){roomState=msg.state;roomApplyState()}
-  else if(msg.type==='take')roomReceiveTake(msg.data)
-  else if(msg.type==='premiere'){st('The room premiere starts now…');dub(false,msg.startAt)}
+  else if(['takeStart','takeChunk','takeEnd'].includes(msg.type))roomTakeTransferMessage(roomHostConn,msg)
+  else if(msg.type==='premiere'){st('The room premiere starts now…');roomPlayPremiere(msg.startAt)}
   else if(msg.type==='closed'){st('The host closed the room.');roomLeave(false)}
 }
 function roomApplyState(){
@@ -389,7 +426,7 @@ async function roomHandle(event,data,playerId,conn){
     if(!p&&room.players.length>=8)return{ok:false,error:'This room is full.'};
     p||={id:token,name:String(data.name||'Player').slice(0,32),color:String(data.color||'#78b7ff'),role:null,status:'Joined',done:[],packReady:false,connected:true,peerId:conn?.peer,assignedCount:0,doneCount:0,currentClipId:null};
     p.name=String(data.name||p.name).slice(0,32);p.color=String(data.color||p.color||'#78b7ff');p.peerId=conn?.peer;p.connected=true;p.status=p.role?'Character Selected':'Joined';if(!room.players.includes(p))room.players.push(p);roomRebuildAssignments();roomBroadcastState();
-    for(const take of roomTakes.values())roomSend(conn,{type:'take',data:take});return{ok:true,code:room.code,playerId:p.id,state:structuredClone(roomState)}
+    for(const take of roomTakes.values())roomSendTake(conn,take);return{ok:true,code:room.code,playerId:p.id,state:structuredClone(roomState)}
   }
   if(!player)return{ok:false,error:'Join the room first.'};
   if(event==='room:pack'){
@@ -412,10 +449,10 @@ async function roomHandle(event,data,playerId,conn){
     if(room.started&&room.assignments[String(data.clipId)]===player.id){player.currentClipId=data.status==='Recording'?String(data.clipId):null;player.status=['Recording','Done','Character Selected','Joined'].includes(data.status)?data.status:'Joined';roomBroadcastState()}return{ok:true}
   }
   if(event==='room:submit-take'){
-    const id=String(data.clipId);if(!room.started||room.assignments[id]!==player.id)return{ok:false,error:'That clip is not assigned to you.'};const audio=data.audio;if(!(audio instanceof ArrayBuffer)&&!(audio instanceof Uint8Array))return{ok:false,error:'Could not share this audio take.'};if(audio.byteLength>12*1024*1024)return{ok:false,error:'Take exceeds the 12 MB room limit.'};const take={clipId:id,playerId:player.id,playerName:player.name,mime:data.mime||'audio/wav',audio};roomTakes.set(id,take);player.done=[...new Set([...player.done,id])];player.currentClipId=null;player.status=Object.keys(room.assignments).filter(k=>room.assignments[k]===player.id).every(k=>player.done.includes(k))?'Done':'Character Selected';for(const c of roomConns.values())roomSend(c,{type:'take',data:take});roomBroadcastState();return{ok:true,clip:room.clips[Number(id)]?.name}
+    const id=String(data.clipId);if(!room.started||room.assignments[id]!==player.id)return{ok:false,error:'That clip is not assigned to you.'};const audio=data.audio;if(!(audio instanceof ArrayBuffer)&&!(audio instanceof Uint8Array))return{ok:false,error:'Could not share this audio take.'};if(audio.byteLength>12*1024*1024)return{ok:false,error:'Take exceeds the 12 MB room limit.'};const take={clipId:id,playerId:player.id,playerName:player.name,mime:data.mime||'audio/wav',audio};roomTakes.set(id,take);if(isHost)await roomReceiveTake(take);player.done=[...new Set([...player.done,id])];player.currentClipId=null;player.status=Object.keys(room.assignments).filter(k=>room.assignments[k]===player.id).every(k=>player.done.includes(k))?'Done':'Character Selected';for(const c of roomConns.values())roomSendTake(c,take);roomBroadcastState();return{ok:true,clip:room.clips[Number(id)]?.name}
   }
   if(event==='room:premiere'){
-    if(!isHost)return{ok:false,error:'Only the host can start the shared premiere.'};const missing=Object.keys(room.assignments).filter(id=>!roomTakes.has(id));if(missing.length)return{ok:false,error:`${missing.length} assigned clips still need shared takes.`};const startAt=Date.now()+10000;for(const c of roomConns.values())roomSend(c,{type:'premiere',startAt});return{ok:true}
+    if(!isHost)return{ok:false,error:'Only the host can start the shared premiere.'};const missing=Object.keys(room.assignments).filter(id=>!roomTakes.has(id));if(missing.length)return{ok:false,error:`${missing.length} assigned clips still need shared takes.`};const startAt=Date.now()+10000;for(const c of roomConns.values())roomSend(c,{type:'premiere',startAt});roomPlayPremiere(startAt);return{ok:true}
   }
   if(event==='room:leave'){
     if(isHost){for(const c of roomConns.values())roomSend(c,{type:'closed'});roomState=null;roomTakes.clear();roomPeer?.destroy();roomPeer=null;roomConns.clear();roomIsHost=false;return{ok:true}}
@@ -424,6 +461,12 @@ async function roomHandle(event,data,playerId,conn){
   return{ok:false,error:'Unknown room action.'}
 }
 function roomPackChanged(){if(roomConnected()&&roomCode&&clips.length)roomAck('room:pack',roomPack()).then(r=>{if(!r.ok)st(r.error||'Could not sync the pack.');else renderRoom()})}
+async function roomPlayPremiere(startAt){
+  await Promise.all([...roomDecodeTasks.values()]);
+  const missing=(roomState?.clips||[]).filter(c=>roomState?.assignments?.[c.id]&&!clips[Number(c.id)]?.take);
+  if(missing.length){st(`${missing.length} shared takes did not arrive. Rejoin the room, then start the premiere again.`);return}
+  dub(false,startAt);
+}
 function roomCanRecord(c){if(!roomState?.started)return true;return roomState.assignments[String(clips.indexOf(c))]===roomPlayerId}
 function roomNext(direction){
   if(!roomState?.started)return go(cur+direction);const shared=new Set(roomState.sharedClipIds),assigned=clips.map((c,i)=>i).filter(i=>roomState.assignments[String(i)]===roomPlayerId&&(direction<0||!shared.has(String(i))));
@@ -668,7 +711,11 @@ $('#roomStart').onclick=async()=>{if(!roomConnected())return;const r=await roomA
 $('#roomCopyCode').onclick=()=>copyRoomText(roomCode);
 $('#roomCopyLink').onclick=()=>copyRoomText(roomInvite());
 $('#roomSubmit').onclick=async()=>{
-  const c=clips[cur];if(!c?.take||!roomConnected())return;const wav=wavForBuffer(c.take),result=await roomAck('room:submit-take',{clipId:String(cur),mime:'audio/wav',audio:wav.buffer});
+  const c=clips[cur];if(!c?.take||!roomConnected())return;const wav=wavForBuffer(c.take);let result;
+  if(roomIsHost)result=await roomHandle('room:submit-take',{clipId:String(cur),mime:'audio/wav',audio:wav.buffer},roomPlayerId,null);
+  else{
+    const id=++roomReqSeq;result=await new Promise(resolve=>{roomReqs.set(id,resolve);const parts=Math.ceil(wav.byteLength/ROOM_CHUNK_BYTES);roomSend(roomHostConn,{type:'takeStart',direction:'upload',requestId:id,transferId:'upload-'+id,clipId:String(cur),mime:'audio/wav',parts,totalBytes:wav.byteLength});for(let i=0;i<parts;i++){const chunk=wav.slice(i*ROOM_CHUNK_BYTES,Math.min(wav.length,(i+1)*ROOM_CHUNK_BYTES));roomSend(roomHostConn,{type:'takeChunk',transferId:'upload-'+id,index:i,audio:chunk.buffer})}roomSend(roomHostConn,{type:'takeEnd',transferId:'upload-'+id});setTimeout(()=>{if(roomReqs.has(id)){roomReqs.delete(id);resolve({ok:false,error:'Sharing timed out. Check the connection and try again.'})}},60000)})
+  }
   st(result.ok?'Take shared with the room.':result.error);renderRoom();
 };
 $('#roomPremiere').onclick=async()=>{if(!roomConnected())return;const r=await roomAck('room:premiere');if(!r.ok)st(r.error)};
