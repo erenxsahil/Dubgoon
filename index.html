@@ -47,6 +47,7 @@ li b{min-width:22px;color:var(--mut)}li em{margin-left:auto;font-style:normal;co
 li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status{padding:0 18px 18px;max-width:1150px;margin:0 auto;color:var(--mut);font-size:13px;min-height:26px}
 .room-panel{margin-top:14px;border:1px solid #39314f;border-radius:14px;background:#171521;overflow:hidden}.room-panel summary{list-style:none;cursor:pointer;padding:12px;display:flex;align-items:center;gap:10px;font-weight:800}.room-panel summary::-webkit-details-marker{display:none}.room-panel summary:after{content:'＋';margin-left:auto;color:var(--acc);font-size:20px}.room-panel[open] summary:after{content:'−'}.room-panel summary small{font-size:11px;font-weight:500;color:var(--mut)}.room-body{padding:0 12px 12px}.room-panel input,.room-panel select{min-width:0;padding:8px;background:#0f0d18;color:var(--fg);border:1px solid var(--line);border-radius:8px}.room-panel input[type=text]{width:100%}.room-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.room-row>*{flex:1}.room-note{font-size:12px;color:var(--mut);margin:6px 0}.room-people{display:grid;gap:6px;margin:8px 0}.room-person{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:8px;background:#0f0d18;border-radius:9px;font-size:12px}.room-person-main{display:flex;align-items:center;gap:8px;min-width:0}.room-person-text{display:grid;min-width:0}.room-person small{color:var(--mut)}.room-person b{color:var(--fg)}.room-avatar{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;font-weight:900;color:#100e16}.room-status{color:var(--ok);text-align:right}.room-code{font-weight:900;letter-spacing:2px;color:var(--gold)}.room-hidden{display:none!important}
+.room-role-picker{border:1px solid var(--line);border-radius:9px;padding:8px;margin:10px 0}.room-role-picker legend{padding:0 5px;font-size:13px;font-weight:700}.room-role-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px}.room-role-option{display:flex;align-items:center;gap:7px;padding:6px;background:#0f0d18;border-radius:7px;font-size:12px}.room-role-option input{width:auto}
 dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;max-width:380px;width:92%}
 dialog label{display:block;margin:8px 0}dialog select{width:100%;padding:8px;background:#1d1a2c;color:var(--fg);border:1px solid var(--line);border-radius:8px}
 video{width:100%;border-radius:10px;margin-top:8px}
@@ -119,10 +120,11 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
     <div id="roomLive" class="room-hidden">
       <div class="room-note">Room <span class="room-code" id="roomCodeView"></span> · <span id="roomPackState">Pack not synced</span></div>
       <div class="room-row"><button id="roomCopyCode">Copy code</button><button id="roomCopyLink">Copy invite link</button></div>
-      <label class="lg">Which character do you want to dub?<select id="roomRole"><option value="">Choose a character</option></select></label>
-      <div class="room-row"><button id="roomClaim">Choose this character</button></div>
+      <fieldset class="room-role-picker"><legend>Choose one or more characters</legend><div id="roomRoleChoices" class="room-role-choices"><span class="room-note">Load a pack to see its characters.</span></div></fieldset>
+      <div class="room-row"><button id="roomClaim">Save characters</button><button id="roomReady">I’m ready</button></div>
       <label class="lg" id="autoRemainingLabel"><input type="checkbox" id="autoRemaining"> Give unclaimed lines to players</label>
-      <div class="room-row"><button id="roomStart" class="primary">Start dubbing</button><button id="roomPremiere" class="primary">Watch on this device</button></div>
+      <div class="room-row"><button id="roomStart" class="primary">Start game</button></div>
+      <div class="room-row"><button id="roomFinish">Finish my clips</button><button id="roomPremiere" class="primary">Watch on this device</button></div>
       <div class="room-note" id="roomProgress">Import the same pack ZIP on each device.</div>
       <div class="room-people" id="roomPeople"></div>
       <div class="room-row"><button id="roomLeave">Leave room</button></div>
@@ -396,11 +398,12 @@ function roomBroadcastState(){
   for(const c of roomConns.values())roomSend(c,{type:'state',state:structuredClone(roomState)});
   renderRoom();refresh();
 }
+const roomPlayerRoles=p=>Array.isArray(p?.roles)?p.roles:(p?.role?[p.role]:[]);
 function roomRebuildAssignments(){
   if(!roomIsHost||!roomState)return;
   const online=roomState.players.filter(p=>p.connected),a={};
-  for(const c of roomState.clips){const p=online.find(x=>x.role&&x.role===c.character);if(p)a[c.id]=p.id}
-  const left=roomState.clips.filter(c=>!a[c.id]);if(roomState.autoRemaining&&online.length)left.forEach((c,i)=>a[c.id]=online[i%online.length].id);
+  for(const c of roomState.clips){const p=online.find(x=>roomPlayerRoles(x).includes(c.character));if(p)a[c.id]=p.id}
+  const left=roomState.clips.filter(c=>!a[c.id]),eligible=online.filter(p=>roomPlayerRoles(p).length);if(roomState.autoRemaining&&eligible.length)left.forEach((c,i)=>a[c.id]=eligible[i%eligible.length].id);
   roomState.assignments=a;
 }
 function roomReceiveTake(data){
@@ -435,32 +438,41 @@ async function roomHandle(event,data,playerId,conn){
     let token=String(data.token||'').slice(0,100),p=room.players.find(x=>x.id===token);
     if(p?.connected&&p.peerId&&p.peerId!==conn?.peer){token='p-'+crypto.randomUUID();p=null}
     if(!p&&room.players.length>=8)return{ok:false,error:'This room is full.'};
-    p||={id:token,name:String(data.name||'Player').slice(0,32),color:String(data.color||'#78b7ff'),role:null,status:'Joined',done:[],packReady:false,connected:true,peerId:conn?.peer,assignedCount:0,doneCount:0,currentClipId:null};
-    p.name=String(data.name||p.name).slice(0,32);p.color=String(data.color||p.color||'#78b7ff');p.peerId=conn?.peer;p.connected=true;p.status=p.role?'Character Selected':'Joined';if(!room.players.includes(p))room.players.push(p);roomRebuildAssignments();roomBroadcastState();
+    p||={id:token,name:String(data.name||'Player').slice(0,32),color:String(data.color||'#78b7ff'),roles:[],role:null,status:'Joined',done:[],finished:false,ready:false,packReady:false,connected:true,peerId:conn?.peer,assignedCount:0,doneCount:0,currentClipId:null};
+    p.name=String(data.name||p.name).slice(0,32);p.color=String(data.color||p.color||'#78b7ff');p.peerId=conn?.peer;p.connected=true;p.ready=!!p.ready&&!!p.packReady&&roomPlayerRoles(p).length>0;p.status=roomPlayerRoles(p).length?'Character Selected':'Joined';if(!room.players.includes(p))room.players.push(p);roomRebuildAssignments();roomBroadcastState();
     for(const take of roomTakes.values())await roomSendTake(conn,take);return{ok:true,code:room.code,playerId:p.id,state:structuredClone(roomState)}
   }
   if(!player)return{ok:false,error:'Join the room first.'};
   if(event==='room:pack'){
-    if(data.signature!==room.packSignature){player.packReady=false;roomBroadcastState();return{ok:true,ready:false,expected:room.packSignature}}
-    player.packReady=true;if(!room.started)player.status=player.role?'Character Selected':'Joined';roomBroadcastState();return{ok:true,ready:true}
+    if(data.signature!==room.packSignature){player.packReady=false;player.ready=false;roomBroadcastState();return{ok:true,ready:false,expected:room.packSignature}}
+    player.packReady=true;if(!room.started)player.status=roomPlayerRoles(player).length?'Character Selected':'Joined';roomBroadcastState();return{ok:true,ready:true}
   }
   if(event==='room:profile'){
     player.name=String(data.name||'Player').trim().slice(0,32)||'Player';if(/^#[\da-f]{6}$/i.test(data.color||''))player.color=data.color;roomBroadcastState();return{ok:true}
   }
-  if(event==='room:claim-role'){
-    if(room.started)return{ok:false,error:'Roles are locked after dubbing starts.'};if(!room.clips.some(c=>c.character===data))return{ok:false,error:'That character is not in this pack.'};if(room.players.some(p=>p.id!==player.id&&p.role===data))return{ok:false,error:'Someone already claimed that character.'};player.role=data;player.status='Character Selected';roomRebuildAssignments();roomBroadcastState();return{ok:true}
+  if(event==='room:set-roles'){
+    if(room.started)return{ok:false,error:'Roles are locked after dubbing starts.'};const roles=[...new Set((Array.isArray(data)?data:[]).map(String))];if(!roles.length)return{ok:false,error:'Choose at least one character.'};if(roles.some(r=>!room.clips.some(c=>c.character===r)))return{ok:false,error:'One of those characters is not in this pack.'};if(room.players.some(p=>p.connected&&p.id!==player.id&&roomPlayerRoles(p).some(r=>roles.includes(r))))return{ok:false,error:'One of those characters is already claimed.'};const changed=roles.slice().sort().join('|')!==roomPlayerRoles(player).slice().sort().join('|');player.roles=roles;player.role=roles[0]||null;if(changed)player.ready=false;player.status='Character Selected';roomRebuildAssignments();roomBroadcastState();return{ok:true,roles}
+  }
+  if(event==='room:ready'){
+    if(room.started)return{ok:false,error:'The game has already started.'};if(data&&!player.packReady)return{ok:false,error:'Load the same pack ZIP before readying up.'};if(data&&!roomPlayerRoles(player).length)return{ok:false,error:'Choose at least one character first.'};player.ready=!!data;player.status=roomPlayerRoles(player).length?'Character Selected':'Joined';roomBroadcastState();return{ok:true,ready:player.ready}
   }
   if(event==='room:auto-remaining'){
     if(!isHost||room.started)return{ok:false,error:'Only the host can change this before the game starts.'};room.autoRemaining=!!data;roomRebuildAssignments();roomBroadcastState();return{ok:true}
   }
   if(event==='room:start'){
-    if(!isHost)return{ok:false,error:'Only the host can start the room.'};const joined=room.players.filter(p=>p.connected);if(joined.some(p=>!p.packReady))return{ok:false,error:'Everyone must import the same pack first.'};if(joined.some(p=>!p.role))return{ok:false,error:'Everyone must choose a character before dubbing can start.'};room.started=true;roomRebuildAssignments();if(Object.keys(room.assignments).length<room.clips.length){room.started=false;return{ok:false,error:'Some lines have no player. Claim remaining characters or enable “Give unclaimed lines to players”.'}}room.players.forEach(p=>p.status=p.done.length?'Done':'Character Selected');roomBroadcastState();return{ok:true}
+    if(!isHost)return{ok:false,error:'Only the host can start the room.'};const joined=room.players.filter(p=>p.connected);if(joined.some(p=>!p.packReady))return{ok:false,error:'Everyone must import the same pack first.'};if(joined.some(p=>!roomPlayerRoles(p).length))return{ok:false,error:'Everyone must choose at least one character.'};if(joined.some(p=>!p.ready))return{ok:false,error:'Everyone must press I’m ready before the host can start.'};room.started=true;roomRebuildAssignments();if(Object.keys(room.assignments).length<room.clips.length){room.started=false;return{ok:false,error:'Some lines have no player. Claim remaining characters or enable “Give unclaimed lines to players”.'}}room.players.forEach(p=>p.status=p.finished?'Done':'Character Selected');roomBroadcastState();return{ok:true}
   }
   if(event==='room:clip-status'){
-    if(room.started&&room.assignments[String(data.clipId)]===player.id){player.currentClipId=data.status==='Recording'?String(data.clipId):null;player.status=['Recording','Done','Character Selected','Joined'].includes(data.status)?data.status:'Joined';roomBroadcastState()}return{ok:true}
+    if(room.started&&room.assignments[String(data.clipId)]===player.id){player.currentClipId=data.status==='Recording'?String(data.clipId):null;if(data.status==='Recording')player.finished=false;player.status=['Recording','Done','Character Selected','Joined'].includes(data.status)?data.status:'Joined';roomBroadcastState()}return{ok:true}
   }
   if(event==='room:submit-take'){
-    const id=String(data.clipId);if(!room.started||room.assignments[id]!==player.id)return{ok:false,error:'That clip is not assigned to you.'};const audio=data.audio;if(!(audio instanceof ArrayBuffer)&&!(audio instanceof Uint8Array))return{ok:false,error:'Could not share this audio take.'};if(audio.byteLength>12*1024*1024)return{ok:false,error:'Take exceeds the 12 MB room limit.'};const take={clipId:id,playerId:player.id,playerName:player.name,mime:data.mime||'audio/wav',audio};roomTakes.set(id,take);if(isHost)await roomReceiveTake(take);player.done=[...new Set([...player.done,id])];player.currentClipId=null;player.status=Object.keys(room.assignments).filter(k=>room.assignments[k]===player.id).every(k=>player.done.includes(k))?'Done':'Character Selected';for(const c of roomConns.values())if(c!==conn)await roomSendTake(c,take);roomBroadcastState();return{ok:true,clip:room.clips[Number(id)]?.name}
+    const id=String(data.clipId);if(!room.started||room.assignments[id]!==player.id)return{ok:false,error:'That clip is not assigned to you.'};const audio=data.audio;if(!(audio instanceof ArrayBuffer)&&!(audio instanceof Uint8Array))return{ok:false,error:'Could not share this audio take.'};if(audio.byteLength>12*1024*1024)return{ok:false,error:'Take exceeds the 12 MB room limit.'};const take={clipId:id,playerId:player.id,playerName:player.name,mime:data.mime||'audio/wav',audio};roomTakes.set(id,take);if(isHost)await roomReceiveTake(take);player.done=[...new Set([...player.done,id])];player.finished=false;player.currentClipId=null;player.status='Character Selected';for(const c of roomConns.values())if(c!==conn)await roomSendTake(c,take);roomBroadcastState();return{ok:true,clip:room.clips[Number(id)]?.name}
+  }
+  if(event==='room:finish'){
+    if(!room.started)return{ok:false,error:'The game has not started.'};const assigned=Object.keys(room.assignments).filter(id=>room.assignments[id]===player.id);if(!assigned.length||assigned.some(id=>!roomTakes.has(id)))return{ok:false,error:'Finish every assigned clip and wait for its take to sync first.'};player.finished=true;player.currentClipId=null;player.status='Done';roomBroadcastState();return{ok:true}
+  }
+  if(event==='room:reopen'){
+    if(!room.started)return{ok:false,error:'The game has not started.'};player.finished=false;player.status='Character Selected';roomBroadcastState();return{ok:true}
   }
   if(event==='room:leave'){
     if(isHost){for(const c of roomConns.values())roomSend(c,{type:'closed'});roomState=null;roomTakes.clear();roomPeer?.destroy();roomPeer=null;roomConns.clear();roomIsHost=false;return{ok:true}}
@@ -479,19 +491,22 @@ function renderRoom(){
   const live=$('#roomLive');live.classList.toggle('room-hidden',!roomCode);$('#roomCodeView').textContent=roomCode;
   if(!roomCode){$('#roomCreate').disabled=$('#roomJoin').disabled=false;$('#roomJoin').textContent='Join';return}
   $('#roomCreate').disabled=true;$('#roomJoin').disabled=roomConnected();$('#roomJoin').textContent=roomConnected()?'Connected':'Rejoin room';
-  const own=roomState?.players.find(p=>p.id===roomPlayerId), roles=roomState?.clips?.map(c=>c.character)||[];
-  const sel=$('#roomRole'),previous=sel.value;sel.innerHTML='<option value="">Choose a character</option>';
-  [...new Set(roles)].forEach(role=>{const o=document.createElement('option');o.value=role;o.textContent=role;sel.append(o)});sel.value=own?.role||previous;
+  const own=roomState?.players.find(p=>p.id===roomPlayerId), roles=[...new Set(roomState?.clips?.map(c=>c.character)||[])],choices=$('#roomRoleChoices'),selected=new Set(roomPlayerRoles(own));choices.innerHTML='';
+  if(!roles.length)choices.textContent='Import a pack to see its characters.';
+  roles.forEach(role=>{const holder=(roomState?.players||[]).find(p=>p.connected&&p.id!==roomPlayerId&&roomPlayerRoles(p).includes(role)),label=document.createElement('label');label.className='room-role-option';const box=document.createElement('input');box.type='checkbox';box.value=role;box.checked=selected.has(role);box.disabled=!!roomState?.started||!own?.packReady||!!holder;const name=document.createElement('span');name.textContent=role+(holder?' · '+holder.name:'');label.append(box,name);choices.append(label);box.onchange=()=>{$('#roomClaim').disabled=!!roomState?.started||!choices.querySelector('input:checked')}});
   const sig=clips.length?roomPack().signature:null;$('#roomPackState').textContent=own?.packReady?'Same pack ready':!sig?'Pack not loaded':roomState?.packSignature?'Pack mismatch · import the exact ZIP':'Checking pack…';
   const total=Object.keys(roomState?.assignments||{}).length,shared=new Set(roomState?.sharedClipIds||[]),remaining=Math.max(0,total-shared.size);
   const mine=Object.entries(roomState?.assignments||{}).filter(([,id])=>id===roomPlayerId).map(([id])=>id),myRemaining=mine.filter(id=>!shared.has(id)).length;
-  $('#roomProgress').textContent=roomState?.started?`${remaining} clips remaining · ${myRemaining} assigned to you · ${mine.length-myRemaining}/${mine.length} of your clips shared`:roomState?.clips?.length?`${roomState.clips.length} clips · everyone must choose a character before the host can start.`:'Import the same pack ZIP on each device.';
+  const joinedPlayers=(roomState?.players||[]).filter(p=>p.connected),allRolesChosen=joinedPlayers.length>0&&joinedPlayers.every(p=>roomPlayerRoles(p).length),allPacksReady=joinedPlayers.every(p=>p.packReady),allReady=joinedPlayers.every(p=>p.ready),allFinished=joinedPlayers.length>0&&joinedPlayers.every(p=>p.finished);
+  $('#roomProgress').textContent=roomState?.started?`${remaining} clips remaining · ${myRemaining} assigned to you · ${mine.length-myRemaining}/${mine.length} shared${own?.finished?' · finished — use Review / re-record to change a take':myRemaining===0?' · press Finish my clips when ready':''}`:roomState?.clips?.length?`${roomState.clips.length} clips · ${joinedPlayers.filter(p=>p.ready).length}/${joinedPlayers.length} players ready · choose roles, then tap I’m ready.`:'Import the same pack ZIP on each device.';
   $('#autoRemainingLabel').classList.toggle('room-hidden',own?.id!==roomState?.hostId);
   $('#autoRemaining').checked=!!roomState?.autoRemaining;
-  const joinedPlayers=(roomState?.players||[]).filter(p=>p.connected),allRolesChosen=joinedPlayers.length>0&&joinedPlayers.every(p=>p.role),allPacksReady=joinedPlayers.every(p=>p.packReady);$('#roomStart').classList.toggle('room-hidden',own?.id!==roomState?.hostId||!!roomState?.started);$('#roomStart').disabled=!allRolesChosen||!allPacksReady;$('#roomStart').title=!allRolesChosen?'Every connected player must choose a character first':!allPacksReady?'Everyone must load the same ZIP first':'Start dubbing';$('#roomRole').disabled=!!roomState?.started;$('#roomClaim').disabled=!!roomState?.started||!sel.value;
-  const allShared=total>0&&remaining===0,anyRecording=(roomState?.players||[]).some(p=>p.status==='Recording');$('#roomPremiere').classList.toggle('room-hidden',!roomState?.started);$('#roomPremiere').disabled=!allShared||anyRecording||roomWatchBusy;$('#roomPremiere').textContent='Watch on this device';$('#roomPremiere').title=allShared&&!anyRecording?'Play the finished dub on this device':'Available after all assigned clips are recorded';
+  $('#roomClaim').disabled=!!roomState?.started||!own?.packReady||!choices.querySelector('input:checked');$('#roomReady').classList.toggle('room-hidden',!!roomState?.started);$('#roomReady').disabled=!own?.packReady||!roomPlayerRoles(own).length;$('#roomReady').textContent=own?.ready?'I’m ready ✓ (undo)':'I’m ready';$('#roomReady').title=own?.ready?'Click to change your roles before the host starts':'Choose your characters and load the matching pack first';
+  $('#roomStart').classList.toggle('room-hidden',own?.id!==roomState?.hostId||!!roomState?.started);$('#roomStart').disabled=!allRolesChosen||!allPacksReady||!allReady;$('#roomStart').title=!allRolesChosen?'Everyone must choose at least one character':!allPacksReady?'Everyone must load the same ZIP first':!allReady?'Everyone must press I’m ready first':'Start the game';
+  const allShared=total>0&&remaining===0,anyRecording=(roomState?.players||[]).some(p=>p.status==='Recording'),canFinish=mine.length>0&&myRemaining===0;$('#roomFinish').classList.toggle('room-hidden',!roomState?.started||!mine.length);$('#roomFinish').disabled=!own?.finished&&!canFinish;$('#roomFinish').textContent=own?.finished?'Review / re-record':'Finish my clips';$('#roomFinish').title=own?.finished?'Return to your clips and replace takes if needed':canFinish?'Mark your assigned clips complete':'Record and sync all your assigned clips first';
+  $('#roomPremiere').classList.toggle('room-hidden',!roomState?.started);$('#roomPremiere').disabled=!allShared||!allFinished||anyRecording||roomWatchBusy;$('#roomPremiere').textContent='Watch on this device';$('#roomPremiere').title=allShared&&allFinished&&!anyRecording?'Play the finished dub on this device':'Available after every player finishes and takes sync';
   const people=$('#roomPeople');people.innerHTML='';
-  for(const p of roomState?.players||[]){const card=document.createElement('div');card.className='room-person';const main=document.createElement('div');main.className='room-person-main';const avatar=document.createElement('span');avatar.className='room-avatar';avatar.style.background=p.color||'#78b7ff';avatar.textContent=(p.name||'?').trim().slice(0,1).toUpperCase();const text=document.createElement('div');text.className='room-person-text';const name=document.createElement('b');name.textContent=p.name+(p.id===roomState.hostId?' · Host':'');const detail=document.createElement('small');const clip=roomState.clips.find(c=>c.id===p.currentClipId);detail.textContent=(p.role||'No character claimed')+' · '+(clip?'Recording '+clip.name:`${p.doneCount}/${p.assignedCount} clips done`);const status=document.createElement('span');status.className='room-status';status.textContent=p.connected?p.status:'Disconnected';text.append(name,detail);main.append(avatar,text);card.append(main,status);people.append(card)}
+  for(const p of roomState?.players||[]){const card=document.createElement('div');card.className='room-person';const main=document.createElement('div');main.className='room-person-main';const avatar=document.createElement('span');avatar.className='room-avatar';avatar.style.background=p.color||'#78b7ff';avatar.textContent=(p.name||'?').trim().slice(0,1).toUpperCase();const text=document.createElement('div');text.className='room-person-text';const name=document.createElement('b');name.textContent=p.name+(p.id===roomState.hostId?' · Host':'');const detail=document.createElement('small');const clip=roomState.clips.find(c=>c.id===p.currentClipId);detail.textContent=(roomPlayerRoles(p).join(', ')||'No character selected')+' · '+(clip?'Recording '+clip.name:`${p.doneCount}/${p.assignedCount} clips shared`);const status=document.createElement('span');status.className='room-status';status.textContent=p.connected?(roomState.started?p.status:p.ready?'Ready':'Not ready'):'Disconnected';text.append(name,detail);main.append(avatar,text);card.append(main,status);people.append(card)}
 }
 function wavForBuffer(buffer){
   const channels=buffer.numberOfChannels,length=buffer.length,dataSize=length*channels*2,ab=new ArrayBuffer(44+dataSize),v=new DataView(ab),write=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
@@ -707,7 +722,7 @@ $('#roomCreate').onclick=async()=>{
   if(!sourcePackIsZip||!clips.length){roomCreateAfterPack=true;st('Choose the ZIP pack your team wants to dub.');$('#file').click();return}
   roomCreateAfterPack=false;if(!roomConnect())return;
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';roomCode=Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join('');roomPlayerId='p-'+crypto.randomUUID();roomToken=roomPlayerId;roomIsHost=true;
-  try{const peer=await roomCreatePeer(roomCode);roomAttachPeer(peer);const pack=roomPack();roomState={code:roomCode,hostId:roomPlayerId,started:false,autoRemaining:$('#autoRemaining').checked,packSignature:pack.signature,clips:pack.clips,assignments:{},players:[{id:roomPlayerId,name:$('#roomName').value.trim()||'Host',color:$('#roomColor').value,role:null,status:'Joined',done:[],packReady:true,connected:true,peerId:peer.id,assignedCount:0,doneCount:0,currentClipId:null}],sharedClipIds:[]};roomTakes.clear();roomRebuildAssignments();try{sessionStorage.setItem('dubgoon-room-'+roomCode,roomToken);localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}$('#roomCode').value=roomCode;roomBroadcastState();st('Room created. Share the invite link or room code with your friends.')}catch(e){roomCode='';roomIsHost=false;roomErrorMessage(e)}
+  try{const peer=await roomCreatePeer(roomCode);roomAttachPeer(peer);const pack=roomPack();roomState={code:roomCode,hostId:roomPlayerId,started:false,autoRemaining:$('#autoRemaining').checked,packSignature:pack.signature,clips:pack.clips,assignments:{},players:[{id:roomPlayerId,name:$('#roomName').value.trim()||'Host',color:$('#roomColor').value,roles:[],role:null,status:'Joined',done:[],finished:false,ready:false,packReady:true,connected:true,peerId:peer.id,assignedCount:0,doneCount:0,currentClipId:null}],sharedClipIds:[]};roomTakes.clear();roomRebuildAssignments();try{sessionStorage.setItem('dubgoon-room-'+roomCode,roomToken);localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}$('#roomCode').value=roomCode;roomBroadcastState();st('Room created. Share the invite link or room code with your friends.')}catch(e){roomCode='';roomIsHost=false;roomErrorMessage(e)}
 };
 $('#roomJoin').onclick=async()=>{
   $('#roomPanel').open=true;
@@ -715,11 +730,12 @@ $('#roomJoin').onclick=async()=>{
   const token=tokenFor(code);if(roomPeer&&!roomConnected())roomPeer.destroy();roomPeer=null;roomHostConn=null;roomCode=code;roomPlayerId=token;roomToken=token;roomIsHost=false;
   try{if(typeof Peer!=='function')throw new Error('PeerJS failed to load. Check your internet connection and reload.');const p=new Peer();roomPeer=p;await new Promise((resolve,reject)=>{p.once('open',resolve);p.once('error',reject)});roomHostConn=p.connect('dubgoon-'+code.toLowerCase(),{reliable:true});await new Promise((resolve,reject)=>{roomHostConn.once('open',resolve);roomHostConn.once('error',reject);setTimeout(()=>reject(new Error('Room not found or host is offline.')),15000)});roomHostConn.on('data',roomClientMessage);roomHostConn.on('close',()=>{if(roomCode){st('Disconnected from the room host. Rejoin with the room code.');if(roomState)roomState.players=roomState.players.map(p=>p.id===roomPlayerId?{...p,connected:false,status:'Disconnected'}:p);renderRoom()}});const result=await roomAck('room:join',{code,name:$('#roomName').value.trim()||'Player',color:$('#roomColor').value,token});if(!result.ok)throw new Error(result.error);roomPlayerId=result.playerId||token;roomToken=roomPlayerId;roomState=result.state||roomState;try{sessionStorage.setItem('dubgoon-room-'+roomCode,roomToken);localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}roomPackChanged();renderRoom();st('Joined room '+roomCode+'. Import the same pack as the host.')}catch(e){st(e.message||'Could not join that room. Check the code and internet connection.');roomPeer?.destroy();roomPeer=null;roomHostConn=null;roomCode='';roomState=null;roomIsHost=false;renderRoom()}
 };
-$('#roomRole').onchange=()=>{$('#roomClaim').disabled=!!roomState?.started||!$('#roomRole').value};
-$('#roomClaim').onclick=async()=>{if(!roomConnected()||!$('#roomRole').value)return;const r=await roomAck('room:claim-role',$('#roomRole').value);st(r.ok?'Character claimed.':r.error)};
+$('#roomClaim').onclick=async()=>{if(!roomConnected())return;const selected=[...$('#roomRoleChoices').querySelectorAll('input:checked')].map(x=>x.value);const r=await roomAck('room:set-roles',selected);st(r.ok?'Characters saved. Press I’m ready when your pack and roles look right.':r.error)};
+$('#roomReady').onclick=async()=>{if(!roomConnected())return;const own=roomState?.players.find(p=>p.id===roomPlayerId),r=await roomAck('room:ready',!own?.ready);st(r.ok?(r.ready?'You’re ready. Waiting for the host to start.':'Readiness cleared. You can change your characters.') :r.error)};
 ['roomName','roomColor'].forEach(id=>$('#'+id).addEventListener('change',()=>{if(roomConnected()&&roomCode)roomAck('room:profile',{name:$('#roomName').value.trim(),color:$('#roomColor').value})}));
 $('#autoRemaining').onchange=async e=>{if(!roomConnected())return;const r=await roomAck('room:auto-remaining',e.target.checked);if(!r.ok)st(r.error)};
-$('#roomStart').onclick=async()=>{if(!roomConnected())return;const r=await roomAck('room:start');st(r.ok?'Dubbing started. Your recordings share automatically when you stop.':r.error)};
+$('#roomStart').onclick=async()=>{if(!roomConnected())return;const r=await roomAck('room:start');st(r.ok?'Game started. Record your assigned lines; takes sync when you stop.':r.error)};
+$('#roomFinish').onclick=async()=>{if(!roomConnected())return;const own=roomState?.players.find(p=>p.id===roomPlayerId),r=await roomAck(own?.finished?'room:reopen':'room:finish');st(r.ok?(own?.finished?'Review your clips and record again if needed.':'You finished your clips. You can still review and re-record.') :r.error)};
 $('#roomCopyCode').onclick=()=>copyRoomText(roomCode);
 $('#roomCopyLink').onclick=()=>copyRoomText(roomInvite());
 async function roomShareTake(c){
@@ -731,7 +747,10 @@ async function roomShareTake(c){
   if(result.ok){c.roomShared=true;st('Take shared with the room. Record this line again anytime to retake it.')}else st(result.error||'Could not share this take.');refresh();renderRoom();return !!result.ok;
 }
 async function roomWatchLocal(){
-  if(roomWatchBusy)return;roomWatchBusy=true;renderRoom();st('Loading shared takes on this device…');
+  if(roomWatchBusy)return;
+  const connected=(roomState?.players||[]).filter(p=>p.connected),allFinished=connected.length>0&&connected.every(p=>p.finished),allShared=Object.keys(roomState?.assignments||{}).length>0&&(roomState?.sharedClipIds||[]).length>=Object.keys(roomState.assignments).length;
+  if(!allFinished||!allShared){st('Watch becomes available after everyone finishes and all takes sync.');return}
+  roomWatchBusy=true;renderRoom();st('Loading shared takes on this device…');
   try{
     await Promise.all([...roomDecodeTasks.values()]);
     const ids=Object.keys(roomState?.assignments||{}),missing=ids.filter(id=>!clips[Number(id)]?.take);
