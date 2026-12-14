@@ -96,7 +96,7 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
     <button id="upl">Upload take</button><input type="file" id="tf" accept="audio/*" hidden>
     <button id="prev">◀</button><button id="next">▶</button>
   </div>
-  <div class="row"><label><input type="checkbox" id="duck" checked> Play original while recording (headphones!)</label><label><input type="checkbox" id="ap"> Play my take after recording</label><label><input type="checkbox" id="auto"> Auto-next clip</label><label><input type="checkbox" id="tl" checked> Keep original scene timing</label><span class="lg"><kbd>R</kbd> record · <kbd>H</kbd> hear original · <kbd>J</kbd> my take · <kbd>←</kbd><kbd>→</kbd> clips</span></div>
+  <div class="row"><label><input type="checkbox" id="duck"> Play original while recording (use headphones)</label><label><input type="checkbox" id="ap"> Play my take after recording</label><label><input type="checkbox" id="auto"> Auto-next clip</label><label><input type="checkbox" id="tl" checked> Keep original scene timing</label><span class="lg">On phone speakers, keep original playback off so it does not leak into your take.</span><span class="lg"><kbd>R</kbd> record · <kbd>H</kbd> hear original · <kbd>J</kbd> my take · <kbd>←</kbd><kbd>→</kbd> clips</span></div>
   <div class="row">
     <button id="watch" disabled>🎬 Watch dub</button>
     <button id="exp" disabled>⬇ Export video</button>
@@ -138,11 +138,11 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
 <dialog id="micd">
   <h3 style="margin-top:0">Mic settings</h3>
   <label>Microphone <select id="micsel"><option value="">Default</option></select></label>
-  <label><input type="checkbox" id="ec"> Echo cancellation</label>
+  <label><input type="checkbox" id="ec" checked> Echo cancellation</label>
   <label><input type="checkbox" id="ns"> Noise reduction</label>
   <label><input type="checkbox" id="ag"> Automatic volume</label>
   <label><input type="checkbox" id="nm" checked> Normalize my voice volume</label>
-  <p class="lg" style="margin:6px 0">Tip: with headphones, keep the first three off. They can make dubbed voices sound muffled or cut them out.</p>
+  <p class="lg" style="margin:6px 0">On phone speakers, keep echo cancellation on and original playback off. With headphones, turn processing off if it changes your voice.</p>
   <div class="row"><button id="mtest">Test mic (2.5 s)</button></div>
   <div class="row"><button id="micok" class="primary">Apply</button></div>
 </dialog>
@@ -150,8 +150,8 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
 const $=s=>document.querySelector(s), st=t=>{$('#status').textContent=t}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:false,ns:false,ag:false}, sourcePackIsZip=false,roomCreateAfterPack=false;
-let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map(),roomRxTransfers=new Map(),roomDecodeTasks=new Map();
+let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:true,ns:false,ag:false}, sourcePackIsZip=false,roomCreateAfterPack=false;
+let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map(),roomRxTransfers=new Map(),roomDecodeTasks=new Map(),roomWatchBusy=false;
 const ac=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
 let toneAC=null;
 function ensureTone(a){if(!window.Tone)return false;if(toneAC!==a){Tone.setContext(a);toneAC=a}return true}
@@ -489,7 +489,7 @@ function renderRoom(){
   $('#autoRemainingLabel').classList.toggle('room-hidden',own?.id!==roomState?.hostId);
   $('#autoRemaining').checked=!!roomState?.autoRemaining;
   const joinedPlayers=(roomState?.players||[]).filter(p=>p.connected),allRolesChosen=joinedPlayers.length>0&&joinedPlayers.every(p=>p.role),allPacksReady=joinedPlayers.every(p=>p.packReady);$('#roomStart').classList.toggle('room-hidden',own?.id!==roomState?.hostId||!!roomState?.started);$('#roomStart').disabled=!allRolesChosen||!allPacksReady;$('#roomStart').title=!allRolesChosen?'Every connected player must choose a character first':!allPacksReady?'Everyone must load the same ZIP first':'Start dubbing';$('#roomRole').disabled=!!roomState?.started;$('#roomClaim').disabled=!!roomState?.started||!sel.value;
-  const allShared=total>0&&remaining===0,anyRecording=(roomState?.players||[]).some(p=>p.status==='Recording');$('#roomPremiere').classList.toggle('room-hidden',!roomState?.started);$('#roomPremiere').disabled=!allShared||anyRecording;$('#roomPremiere').textContent='Watch on this device';$('#roomPremiere').title=allShared&&!anyRecording?'Play the finished dub on this device':'Available after all assigned clips are recorded';
+  const allShared=total>0&&remaining===0,anyRecording=(roomState?.players||[]).some(p=>p.status==='Recording');$('#roomPremiere').classList.toggle('room-hidden',!roomState?.started);$('#roomPremiere').disabled=!allShared||anyRecording||roomWatchBusy;$('#roomPremiere').textContent='Watch on this device';$('#roomPremiere').title=allShared&&!anyRecording?'Play the finished dub on this device':'Available after all assigned clips are recorded';
   const people=$('#roomPeople');people.innerHTML='';
   for(const p of roomState?.players||[]){const card=document.createElement('div');card.className='room-person';const main=document.createElement('div');main.className='room-person-main';const avatar=document.createElement('span');avatar.className='room-avatar';avatar.style.background=p.color||'#78b7ff';avatar.textContent=(p.name||'?').trim().slice(0,1).toUpperCase();const text=document.createElement('div');text.className='room-person-text';const name=document.createElement('b');name.textContent=p.name+(p.id===roomState.hostId?' · Host':'');const detail=document.createElement('small');const clip=roomState.clips.find(c=>c.id===p.currentClipId);detail.textContent=(p.role||'No character claimed')+' · '+(clip?'Recording '+clip.name:`${p.doneCount}/${p.assignedCount} clips done`);const status=document.createElement('span');status.className='room-status';status.textContent=p.connected?p.status:'Disconnected';text.append(name,detail);main.append(avatar,text);card.append(main,status);people.append(card)}
 }
@@ -679,7 +679,7 @@ $('#prev').onclick=()=>roomNext(-1); $('#next').onclick=()=>roomNext(1);
 $('#upl').onclick=()=>clips.length?$('#tf').click():st('Load a pack first.');
 $('#tf').onchange=async e=>{const f=e.target.files[0]; e.target.value=''; const c=clips[cur]; if(!f||!c) return;
   try{c.take=await ac().decodeAudioData(await f.arrayBuffer()); c.off=0; st('Take loaded from file.'); refresh()}catch{st('Could not read that audio file.')}};
-$('#watch').onclick=()=>dub(false); $('#exp').onclick=()=>dub(true);
+$('#watch').onclick=()=>roomState?.started?roomWatchLocal():dub(false); $('#exp').onclick=()=>dub(true);
 $('#fs').onclick=()=>$('#screen').requestFullscreen&&$('#screen').requestFullscreen();
 $('#off').oninput=e=>{const c=clips[cur]; if(!c) return; c.off=+e.target.value; defOff=c.off-Math.round((c.dl||0)*1000); defSet=true; refresh()};
 $('#origfx').onchange=e=>{const c=clips[cur]; if(c){c.effectOriginal=e.target.checked;refresh()}};
@@ -730,7 +730,17 @@ async function roomShareTake(c){
   }
   if(result.ok){c.roomShared=true;st('Take shared with the room. Record this line again anytime to retake it.')}else st(result.error||'Could not share this take.');refresh();renderRoom();return !!result.ok;
 }
-$('#roomPremiere').onclick=async()=>{try{await ac().resume();await dub(false)}catch(e){st('Could not play the finished dub on this device: '+(e.message||'audio playback failed.'))}};
+async function roomWatchLocal(){
+  if(roomWatchBusy)return;roomWatchBusy=true;renderRoom();st('Loading shared takes on this device…');
+  try{
+    await Promise.all([...roomDecodeTasks.values()]);
+    const ids=Object.keys(roomState?.assignments||{}),missing=ids.filter(id=>!clips[Number(id)]?.take);
+    if(missing.length){st(`${missing.length} shared takes are still loading on this device. Wait a moment, then try again.`);return}
+    await ac().resume();await dub(false);
+  }catch(e){st('Could not play the finished dub on this device: '+(e.message||'audio playback failed.'))}
+  finally{roomWatchBusy=false;renderRoom()}
+}
+$('#roomPremiere').onclick=roomWatchLocal;
 async function roomLeave(send=true){if(send&&roomConnected())await roomAck('room:leave');try{localStorage.removeItem('dubgoon-room-'+roomCode)}catch{}roomPeer?.destroy();roomPeer=null;roomHostConn=null;roomConns.clear();roomReqs.clear();roomCode='';roomPlayerId='';roomToken='';roomState=null;roomTakes.clear();roomIsHost=false;renderRoom();refresh()}
 $('#roomLeave').onclick=async()=>{await roomLeave();st('You left the room.')};
 const invitedRoom=new URLSearchParams(location.search).get('room');if(invitedRoom){$('#roomCode').value=invitedRoom.toUpperCase();$('#roomPanel').open=true}
