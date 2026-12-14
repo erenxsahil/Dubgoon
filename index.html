@@ -46,7 +46,7 @@ li:hover{background:#1d1a2c}li.on{border-color:var(--acc);background:#1d1a2c}
 li b{min-width:22px;color:var(--mut)}li em{margin-left:auto;font-style:normal;color:var(--ok);font-weight:700}
 li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status{padding:0 18px 18px;max-width:1150px;margin:0 auto;color:var(--mut);font-size:13px;min-height:26px}
-.room-panel{margin-top:14px;padding:12px;border:1px solid #39314f;border-radius:14px;background:#171521}.room-panel h3{margin:0 0 8px;font-size:16px}.room-panel input,.room-panel select{min-width:0;padding:8px;background:#0f0d18;color:var(--fg);border:1px solid var(--line);border-radius:8px}.room-panel input[type=text]{width:100%}.room-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.room-row>*{flex:1}.room-note{font-size:12px;color:var(--mut);margin:6px 0}.room-people{display:grid;gap:6px;margin:8px 0}.room-person{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:8px;background:#0f0d18;border-radius:9px;font-size:12px}.room-person-main{display:flex;align-items:center;gap:8px;min-width:0}.room-person-text{display:grid;min-width:0}.room-person small{color:var(--mut)}.room-person b{color:var(--fg)}.room-avatar{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;font-weight:900;color:#100e16}.room-status{color:var(--ok);text-align:right}.room-code{font-weight:900;letter-spacing:2px;color:var(--gold)}.room-hidden{display:none!important}
+.room-panel{margin-top:14px;border:1px solid #39314f;border-radius:14px;background:#171521;overflow:hidden}.room-panel summary{list-style:none;cursor:pointer;padding:12px;display:flex;align-items:center;gap:10px;font-weight:800}.room-panel summary::-webkit-details-marker{display:none}.room-panel summary:after{content:'＋';margin-left:auto;color:var(--acc);font-size:20px}.room-panel[open] summary:after{content:'−'}.room-panel summary small{font-size:11px;font-weight:500;color:var(--mut)}.room-body{padding:0 12px 12px}.room-panel input,.room-panel select{min-width:0;padding:8px;background:#0f0d18;color:var(--fg);border:1px solid var(--line);border-radius:8px}.room-panel input[type=text]{width:100%}.room-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.room-row>*{flex:1}.room-note{font-size:12px;color:var(--mut);margin:6px 0}.room-people{display:grid;gap:6px;margin:8px 0}.room-person{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:8px;background:#0f0d18;border-radius:9px;font-size:12px}.room-person-main{display:flex;align-items:center;gap:8px;min-width:0}.room-person-text{display:grid;min-width:0}.room-person small{color:var(--mut)}.room-person b{color:var(--fg)}.room-avatar{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;font-weight:900;color:#100e16}.room-status{color:var(--ok);text-align:right}.room-code{font-weight:900;letter-spacing:2px;color:var(--gold)}.room-hidden{display:none!important}
 dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;max-width:380px;width:92%}
 dialog label{display:block;margin:8px 0}dialog select{width:100%;padding:8px;background:#1d1a2c;color:var(--fg);border:1px solid var(--line);border-radius:8px}
 video{width:100%;border-radius:10px;margin-top:8px}
@@ -109,8 +109,9 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
   <div id="prog">0 / 0 takes · overall match --%</div>
   <div class="bar"><i id="barf"></i></div>
   <ul id="list"></ul>
-  <div class="room-panel" id="roomPanel">
-    <h3>🎭 Multiplayer room</h3>
+  <details class="room-panel" id="roomPanel">
+    <summary><span>🎭 Multiplayer</span><small>Create a room or join with a code</small></summary>
+    <div class="room-body">
     <label class="lg">Contestant name<input id="roomName" type="text" maxlength="32" placeholder="Player name" autocomplete="nickname"></label>
     <label class="lg">Contestant color<select id="roomColor"><option value="#78b7ff">Blue</option><option value="#ff8fab">Pink</option><option value="#ffd166">Gold</option><option value="#8ce0b4">Green</option><option value="#bd9cff">Violet</option><option value="#69dce8">Cyan</option></select></label>
     <div class="room-row"><button id="roomCreate" class="primary">Create room</button></div>
@@ -127,7 +128,8 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
       <div class="room-row"><button id="roomSubmit" class="primary">Share this take</button><button id="roomLeave">Leave room</button></div>
       <div class="room-note">No local server needed. Room setup uses PeerJS online signaling; shared takes go browser to browser when possible. Your pack ZIP and source media stay on your device.</div>
     </div>
-  </div>
+    </div>
+  </details>
 </aside>
 </main>
 <div id="status" role="status"></div>
@@ -148,7 +150,7 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
 const $=s=>document.querySelector(s), st=t=>{$('#status').textContent=t}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:false,ns:false,ag:false};
+let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:false,ns:false,ag:false}, sourcePackIsZip=false,roomCreateAfterPack=false;
 let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map(),roomRxTransfers=new Map(),roomDecodeTasks=new Map();
 const ac=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
 let toneAC=null;
@@ -523,6 +525,7 @@ const vtype=e=>e==='ogv'?'video/ogg':'video/'+e;
 const ini=t=>{const g=k=>{const m=t.match(new RegExp('^\\s*'+k+'\\s*=\\s*(.*)$','im')); return m?m[1].trim().replace(/^"|"$/g,''):''};let character=g('character')||g('speaker')||g('char');if(!character){const d=g('dub_characters');try{const list=JSON.parse(d);if(Array.isArray(list))character=String(list[0]||'')}catch{const m=d.match(/^\[\s*"?([^",\]]+)/);if(m)character=m[1].trim()}};
   return {cap:g('caption'), character, ts:(g('dub_timestamps').match(/-?\d+(\.\d+)?/g)||[]).map(Number)}};
 async function loadZip(file){
+  sourcePackIsZip=false;
   st('Reading pack…');
   try{
     const z=await JSZip.loadAsync(file), g={}, ex={}; let man=null,packTitle='';
@@ -545,19 +548,20 @@ async function loadZip(file){
       if(ve) c.vid=await mkVid(new Blob([await o[ve].async('arraybuffer')],{type:vtype(ve)}),ve);
       out.push(c);
     }
-    if(!out.length){st('No clips found. Each clip needs an audio file, plus optional image, video and .txt with the same name.');return}
+    if(!out.length){st('No clips found. Each clip needs an audio file, plus optional image, video and .txt with the same name.');return false}
     gv=null; let note='';
     const roleNames=new Set(out.map(c=>(c.character||'').trim().toLowerCase()));
     if(/tobi\s*madara.*switch\s*voices/i.test(packTitle)&&roleNames.has('tobi')&&roleNames.has('madara')&&roleNames.has('zetsu')){out.forEach(c=>{if((c.character||'').trim().toLowerCase()==='madara')c.roomCharacter='Tobi'});note=' Madara’s reveal line is included under the Tobi room role.'}
     if(gf){ gv=await mkVid(new Blob([await gf.async('arraybuffer')],{type:vtype(gext)}),gext); note+=gv?' Full scene video loaded.':' The scene video could not be decoded by this browser (try Chrome, Edge or Firefox).'; }
     const arr=Array.isArray(man)?man:man&&Object.values(man).find(Array.isArray), sk=['start','startTime','start_time','begin','time','at','from','in','offset'];
     if(arr&&arr.length) out.forEach((c,i)=>{const o=arr[i]; if(o&&typeof o==='object'){const k=sk.find(k=>typeof o[k]==='number'); if(k) c.start=o[k]>1000?o[k]/1000:o[k]}});
-    clips=out; backing=bg; cur=0; $('#result').innerHTML=''; refresh(); roomPackChanged();
+    sourcePackIsZip=true; clips=out; backing=bg; cur=0; $('#result').innerHTML=''; refresh(); roomPackChanged();
     const nv=out.filter(c=>c.vid).length, vf=Object.keys(ex).some(k=>VE.includes(k)); if(nv) note+=' '+nv+' clip videos ready.'; if(vf&&!gv&&!nv) note+=' ⚠ Video files found but this browser could not play them. Try Firefox.'; if(!vf) note+=' This pack has no video, only still images.';
-    st('Loaded '+out.length+' clips'+(bg?' with a backing track':'')+'.'+note+' Files: '+Object.entries(ex).map(([k,v])=>k+'×'+v).join(' ')+'. Press Start recording.');
-  }catch(e){ st('Could not read that ZIP: '+e.message) }
+    st('Loaded '+out.length+' clips'+(bg?' with a backing track':'')+'.'+note+' Files: '+Object.entries(ex).map(([k,v])=>k+'×'+v).join(' ')+'. Press Start recording.');return true;
+  }catch(e){ st('Could not read that ZIP: '+e.message);return false }
 }
 function demo(){
+  sourcePackIsZip=false;
   const a=ac(), sr=a.sampleRate, lines=['Hello there, you must be the new recruit.','The mission starts at dawn.','Do you really trust him?','We’ve got company. Run!'];
   clips=lines.map((t,i)=>{
     const d=1.8+i*.3, b=a.createBuffer(1,Math.floor(sr*d),sr), x=b.getChannelData(0);
@@ -665,7 +669,7 @@ async function dub(exp,scheduledStart=null){
 
 /* ---------- events ---------- */
 $('#imp').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{ if(e.target.files[0]) loadZip(e.target.files[0]); e.target.value='' };
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const ok=await loadZip(f);if(roomCreateAfterPack){roomCreateAfterPack=false;if(ok)$('#roomCreate').click();else st('Choose a valid dubbing ZIP before creating a room.')}};
 $('#demo').onclick=demo;
 $('#hear').onclick=()=>{const c=clips[cur]; if(c) hearOriginal(c)};
 $('#rec').onclick=toggleRec;
@@ -698,11 +702,14 @@ $('#micok').onclick=()=>{mic={dev:$('#micsel').value,ec:$('#ec').checked,ns:$('#
   getMic().then(()=>{const t=ms.getAudioTracks()[0].getSettings(), f=v=>v?'on':'off'; st('Mic applied: '+(t.label||ms.getAudioTracks()[0].label)+' · echo '+f(t.echoCancellation)+', noise reduction '+f(t.noiseSuppression)+', auto volume '+f(t.autoGainControl))}).catch(e=>st('Mic error: '+e.name))};
 $('#mtest').onclick=async()=>{ const b=$('#mtest'); try{ await getMic(); const fin=startPCM(); b.textContent='Speak now…'; await sleep(2500); const t=await fin(); b.textContent='Playing back…'; playOne(t,0,1); await sleep(t.duration*1000+200) }catch(e){ st('Mic test failed: '+e.name) } b.textContent='Test mic (2.5 s)' };
 $('#roomCreate').onclick=async()=>{
-  if(!clips.length){st('Load a voice pack before creating a room.');return}if(!roomConnect())return;
+  $('#roomPanel').open=true;
+  if(!sourcePackIsZip||!clips.length){roomCreateAfterPack=true;st('Choose the ZIP pack your team wants to dub.');$('#file').click();return}
+  roomCreateAfterPack=false;if(!roomConnect())return;
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';roomCode=Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join('');roomPlayerId='p-'+crypto.randomUUID();roomToken=roomPlayerId;roomIsHost=true;
   try{const peer=await roomCreatePeer(roomCode);roomAttachPeer(peer);const pack=roomPack();roomState={code:roomCode,hostId:roomPlayerId,started:false,autoRemaining:$('#autoRemaining').checked,packSignature:pack.signature,clips:pack.clips,assignments:{},players:[{id:roomPlayerId,name:$('#roomName').value.trim()||'Host',color:$('#roomColor').value,role:null,status:'Joined',done:[],packReady:true,connected:true,peerId:peer.id,assignedCount:0,doneCount:0,currentClipId:null}],sharedClipIds:[]};roomTakes.clear();roomRebuildAssignments();try{sessionStorage.setItem('dubgoon-room-'+roomCode,roomToken);localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}$('#roomCode').value=roomCode;roomBroadcastState();st('Room created. Share the invite link or room code with your friends.')}catch(e){roomCode='';roomIsHost=false;roomErrorMessage(e)}
 };
 $('#roomJoin').onclick=async()=>{
+  $('#roomPanel').open=true;
   if(!roomConnect())return;const code=$('#roomCode').value.trim().toUpperCase();if(!code){st('Enter a room code first.');return}
   const token=tokenFor(code);if(roomPeer&&!roomConnected())roomPeer.destroy();roomPeer=null;roomHostConn=null;roomCode=code;roomPlayerId=token;roomToken=token;roomIsHost=false;
   try{if(typeof Peer!=='function')throw new Error('PeerJS failed to load. Check your internet connection and reload.');const p=new Peer();roomPeer=p;await new Promise((resolve,reject)=>{p.once('open',resolve);p.once('error',reject)});roomHostConn=p.connect('dubgoon-'+code.toLowerCase(),{reliable:true});await new Promise((resolve,reject)=>{roomHostConn.once('open',resolve);roomHostConn.once('error',reject);setTimeout(()=>reject(new Error('Room not found or host is offline.')),15000)});roomHostConn.on('data',roomClientMessage);roomHostConn.on('close',()=>{if(roomCode){st('Disconnected from the room host. Rejoin with the room code.');if(roomState)roomState.players=roomState.players.map(p=>p.id===roomPlayerId?{...p,connected:false,status:'Disconnected'}:p);renderRoom()}});const result=await roomAck('room:join',{code,name:$('#roomName').value.trim()||'Player',color:$('#roomColor').value,token});if(!result.ok)throw new Error(result.error);roomPlayerId=result.playerId||token;roomToken=roomPlayerId;roomState=result.state||roomState;try{sessionStorage.setItem('dubgoon-room-'+roomCode,roomToken);localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}roomPackChanged();renderRoom();st('Joined room '+roomCode+'. Import the same pack as the host.')}catch(e){st(e.message||'Could not join that room. Check the code and internet connection.');roomPeer?.destroy();roomPeer=null;roomHostConn=null;roomCode='';roomState=null;roomIsHost=false;renderRoom()}
@@ -724,7 +731,7 @@ $('#roomSubmit').onclick=async()=>{
 $('#roomPremiere').onclick=async()=>{if(!roomConnected())return;const r=await roomAck('room:premiere');if(!r.ok)st(r.error)};
 async function roomLeave(send=true){if(send&&roomConnected())await roomAck('room:leave');try{localStorage.removeItem('dubgoon-room-'+roomCode)}catch{}roomPeer?.destroy();roomPeer=null;roomHostConn=null;roomConns.clear();roomReqs.clear();roomCode='';roomPlayerId='';roomToken='';roomState=null;roomTakes.clear();roomIsHost=false;renderRoom();refresh()}
 $('#roomLeave').onclick=async()=>{await roomLeave();st('You left the room.')};
-const invitedRoom=new URLSearchParams(location.search).get('room');if(invitedRoom)$('#roomCode').value=invitedRoom.toUpperCase();
+const invitedRoom=new URLSearchParams(location.search).get('room');if(invitedRoom){$('#roomCode').value=invitedRoom.toUpperCase();$('#roomPanel').open=true}
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.remove('drag'); if(t==='drop'&&e.dataTransfer.files[0]) loadZip(e.dataTransfer.files[0])}));
 refresh();
