@@ -328,7 +328,9 @@ function roomPack(){
   return {signature:(h>>>0).toString(16),clips:data};
 }
 function tokenFor(code){
-  try{let t=localStorage.getItem('dubgoon-room-'+code);if(!t){t=crypto.randomUUID();localStorage.setItem('dubgoon-room-'+code,t)}return t}catch{return 'p-'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
+  const key='dubgoon-room-'+code;
+  try{let t=sessionStorage.getItem(key);if(!t){t=crypto.randomUUID();sessionStorage.setItem(key,t)}return t}catch{}
+  try{let t=localStorage.getItem(key);if(!t){t='p-'+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem(key,t)}return t}catch{return 'p-'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
 }
 function roomConnected(){return roomIsHost?!!roomPeer&&!roomPeer.destroyed:!!roomHostConn?.open}
 function roomErrorMessage(err){st(err?.type==='unavailable-id'?'That room code is already in use. Try creating it again.':'Could not connect to the online room service. Check your internet and try again.')}
@@ -697,7 +699,7 @@ $('#mtest').onclick=async()=>{ const b=$('#mtest'); try{ await getMic(); const f
 $('#roomCreate').onclick=async()=>{
   if(!clips.length){st('Load a voice pack before creating a room.');return}if(!roomConnect())return;
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';roomCode=Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join('');roomPlayerId='p-'+crypto.randomUUID();roomToken=roomPlayerId;roomIsHost=true;
-  try{const peer=await roomCreatePeer(roomCode);roomAttachPeer(peer);const pack=roomPack();roomState={code:roomCode,hostId:roomPlayerId,started:false,autoRemaining:$('#autoRemaining').checked,packSignature:pack.signature,clips:pack.clips,assignments:{},players:[{id:roomPlayerId,name:$('#roomName').value.trim()||'Host',color:$('#roomColor').value,role:null,status:'Joined',done:[],packReady:true,connected:true,peerId:peer.id,assignedCount:0,doneCount:0,currentClipId:null}],sharedClipIds:[]};roomTakes.clear();roomRebuildAssignments();try{localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}$('#roomCode').value=roomCode;roomBroadcastState();st('Room created. Share the invite link or room code with your friends.')}catch(e){roomCode='';roomIsHost=false;roomErrorMessage(e)}
+  try{const peer=await roomCreatePeer(roomCode);roomAttachPeer(peer);const pack=roomPack();roomState={code:roomCode,hostId:roomPlayerId,started:false,autoRemaining:$('#autoRemaining').checked,packSignature:pack.signature,clips:pack.clips,assignments:{},players:[{id:roomPlayerId,name:$('#roomName').value.trim()||'Host',color:$('#roomColor').value,role:null,status:'Joined',done:[],packReady:true,connected:true,peerId:peer.id,assignedCount:0,doneCount:0,currentClipId:null}],sharedClipIds:[]};roomTakes.clear();roomRebuildAssignments();try{sessionStorage.setItem('dubgoon-room-'+roomCode,roomToken);localStorage.setItem('dubgoon-room-'+roomCode,roomToken)}catch{}$('#roomCode').value=roomCode;roomBroadcastState();st('Room created. Share the invite link or room code with your friends.')}catch(e){roomCode='';roomIsHost=false;roomErrorMessage(e)}
 };
 $('#roomJoin').onclick=async()=>{
   if(!roomConnect())return;const code=$('#roomCode').value.trim().toUpperCase();if(!code){st('Enter a room code first.');return}
