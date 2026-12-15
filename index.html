@@ -51,6 +51,7 @@ li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;max-width:380px;width:92%}
 dialog label{display:block;margin:8px 0}dialog select{width:100%;padding:8px;background:#1d1a2c;color:var(--fg);border:1px solid var(--line);border-radius:8px}
 video{width:100%;border-radius:10px;margin-top:8px}
+#result video{background:#000;max-height:70vh}.dub-player-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.dub-player-controls .lg{margin-left:auto}.dub-download{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:9px;background:#18382d;color:var(--ok);font-weight:700;text-decoration:none;border:1px solid #285542}.dub-download:hover{border-color:var(--ok)}
 kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px}
 body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#000c;font:800 32px system-ui;color:var(--gold)}
 </style>
@@ -154,7 +155,7 @@ body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;
 <script>
 const $=s=>document.querySelector(s), st=t=>{$('#status').textContent=t}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let wsnap=null, phBase=0, liveLv=[], wkOK=false, wkP, defOff=-60, defSet=false, msrc, lraf=0, AC, clips=[], cur=0, backing=null, gv=null, rec=null, busy=false, live=[], raf=0, ms=null, ana=null, recT=0, mic={dev:'',ec:true,ns:false,ag:false}, sourcePackIsZip=false,roomCreateAfterPack=false;
-let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map(),roomRxTransfers=new Map(),roomDecodeTasks=new Map(),roomWatchBusy=false;
+let roomPeer=null,roomHostConn=null,roomConns=new Map(),roomState=null,roomCode='',roomPlayerId='',roomToken='',roomIsHost=false,roomReqSeq=0,roomReqs=new Map(),roomTakes=new Map(),roomRxTransfers=new Map(),roomDecodeTasks=new Map(),roomWatchBusy=false,resultUrl=null;
 const ac=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
 let toneAC=null;
 function ensureTone(a){if(!window.Tone)return false;if(toneAC!==a){Tone.setContext(a);toneAC=a}return true}
@@ -638,7 +639,7 @@ async function toggleRec(){
 }
 
 /* ---------- dub playback + export ---------- */
-async function dub(exp,scheduledStart=null){
+async function dub(exp,scheduledStart=null,options={}){
   stopAll(); const a=ac(); await a.resume(); const keep=cur;
   const dest=a.createMediaStreamDestination(), out=a.createGain(); out.connect(a.destination); if(exp) out.connect(dest);
   const vol=$('#vol').value/100; let seg=[], total=0, a0;
@@ -662,7 +663,7 @@ async function dub(exp,scheduledStart=null){
     const strm=new MediaStream([...$('#scr').captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
     mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||'';
     mr=new MediaRecorder(strm,mt?{mimeType:mt}:undefined); mr.ondataavailable=e=>chunks.push(e.data); mr.start();
-    st('Exporting in real time. Keep this tab open and in front…');
+    st(options.download?'Preparing downloadable video in real time…':'Building the watchable dub video in real time…');
   }else st('Playing your dub…');
   let last=-1, lastDraw=0;
   const tick=()=>{
@@ -678,10 +679,16 @@ async function dub(exp,scheduledStart=null){
   const finish=()=>{ cur=keep;
     if(!exp){ st('Dub finished.'); refresh(); return }
     mr.onstop=()=>{
-      const blob=new Blob(chunks,{type:mt||'video/webm'}), name='my-dub.'+(mt.includes('mp4')?'mp4':'webm'), u=URL.createObjectURL(blob);
-      const box=$('#result'); box.innerHTML=''; const v=document.createElement('video'); v.controls=true; v.src=u; box.append(v);
-      const l=document.createElement('a'); l.href=u; l.download=name; l.textContent='Download '+name; l.style.cssText='display:block;margin:8px 0;color:#3dffb0'; box.append(l); l.click();
-      st('Export finished. Your download should start; use the link below if it does not.'); refresh();
+      const blob=new Blob(chunks,{type:mt||'video/webm'}), name='dubgoon-dub.'+(mt.includes('mp4')?'mp4':'webm');
+      if(resultUrl)URL.revokeObjectURL(resultUrl);const u=resultUrl=URL.createObjectURL(blob),box=$('#result');box.innerHTML='';
+      const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=u;box.append(v);
+      const controls=document.createElement('div');controls.className='dub-player-controls';
+      const back=document.createElement('button');back.type='button';back.textContent='↶ 10 sec';back.title='Skip back 10 seconds';back.onclick=()=>{v.currentTime=Math.max(0,(v.currentTime||0)-10)};
+      const toggle=document.createElement('button');toggle.type='button';toggle.textContent='▶ Play';toggle.onclick=()=>{if(v.paused)v.play().catch(()=>{});else v.pause()};
+      const forward=document.createElement('button');forward.type='button';forward.textContent='10 sec ↷';forward.title='Skip forward 10 seconds';forward.onclick=()=>{v.currentTime=Math.min(Number.isFinite(v.duration)?v.duration:Infinity,(v.currentTime||0)+10)};
+      const time=document.createElement('span');time.className='lg';const format=t=>{if(!Number.isFinite(t)||t<0)t=0;return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};const update=()=>{time.textContent=format(v.currentTime)+' / '+format(v.duration);toggle.textContent=v.paused?'▶ Play':'❚❚ Pause'};v.addEventListener('timeupdate',update);v.addEventListener('loadedmetadata',update);v.addEventListener('play',update);v.addEventListener('pause',update);v.addEventListener('ended',update);controls.append(back,toggle,forward,time);box.append(controls);
+      const l=document.createElement('a');l.className='dub-download';l.href=u;l.download=name;l.textContent='⬇ Download '+name;box.append(l);
+      if(options.download){l.click();st('Export finished. Your download should start; use the player’s download link if it does not.')}else st('Finished dub ready. Use the player to watch, skip, or download it.');refresh();
     };
     mr.stop();
   };
@@ -699,7 +706,7 @@ $('#prev').onclick=()=>roomNext(-1); $('#next').onclick=()=>roomNext(1);
 $('#upl').onclick=()=>clips.length?$('#tf').click():st('Load a pack first.');
 $('#tf').onchange=async e=>{const f=e.target.files[0]; e.target.value=''; const c=clips[cur]; if(!f||!c) return;
   try{c.take=await ac().decodeAudioData(await f.arrayBuffer()); c.off=0; st('Take loaded from file.'); refresh()}catch{st('Could not read that audio file.')}};
-$('#watch').onclick=()=>roomState?.started?roomWatchLocal():dub(false); $('#exp').onclick=()=>dub(true);
+$('#watch').onclick=()=>roomState?.started?roomWatchLocal():dub(true,null,{download:false}); $('#exp').onclick=()=>dub(true,null,{download:true});
 $('#fs').onclick=()=>$('#screen').requestFullscreen&&$('#screen').requestFullscreen();
 $('#off').oninput=e=>{const c=clips[cur]; if(!c) return; c.off=+e.target.value; defOff=c.off-Math.round((c.dl||0)*1000); defSet=true; refresh()};
 $('#origfx').onchange=e=>{const c=clips[cur]; if(c){c.effectOriginal=e.target.checked;refresh()}};
@@ -760,7 +767,7 @@ async function roomWatchLocal(){
     await Promise.all([...roomDecodeTasks.values()]);
     const ids=Object.keys(roomState?.assignments||{}),missing=ids.filter(id=>!clips[Number(id)]?.take);
     if(missing.length){st(`${missing.length} shared takes are still loading on this device. Wait a moment, then try again.`);return}
-    await ac().resume();await dub(false);
+    await ac().resume();await dub(true,null,{download:false});
   }catch(e){st('Could not play the finished dub on this device: '+(e.message||'audio playback failed.'))}
   finally{roomWatchBusy=false;renderRoom()}
 }
