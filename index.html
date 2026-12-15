@@ -55,6 +55,49 @@ video{width:100%;border-radius:10px;margin-top:8px}
 #result video{background:#000;max-height:70vh}.dub-player-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.dub-player-controls .lg{margin-left:auto}.dub-download{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:9px;background:#18382d;color:var(--ok);font-weight:700;text-decoration:none;border:1px solid #285542}.dub-download:hover{border-color:var(--ok)}
 kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px}
 body.drag::before{content:"Drop your pack ZIP";position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#000c;font:800 32px system-ui;color:var(--gold)}
+/* ===== DubGoon+ ===== */
+:root{--glow:color-mix(in srgb,var(--acc) 45%,transparent)}
+body{background-attachment:fixed;overflow-x:hidden}
+.orbs{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.orbs i{position:absolute;width:46vmax;height:46vmax;border-radius:50%;filter:blur(90px);opacity:.26;animation:drift 22s ease-in-out infinite alternate}
+.orbs i:nth-child(1){background:var(--acc);left:-12vmax;top:-10vmax}
+.orbs i:nth-child(2){background:var(--a);right:-14vmax;bottom:-14vmax;animation-delay:-8s}
+.orbs i:nth-child(3){background:var(--gold);left:35%;top:40%;width:26vmax;height:26vmax;opacity:.1;animation-delay:-14s}
+@keyframes drift{to{transform:translate(8vmax,6vmax) scale(1.2)}}
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 72%,transparent)}
+h1{font-size:26px;text-shadow:0 0 24px var(--glow)}
+h1 span{background:linear-gradient(90deg,var(--acc),var(--gold),var(--a),var(--acc));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite}
+@keyframes shine{to{background-position:300% 0}}
+button{border-radius:12px;background:linear-gradient(180deg,#221f33,#181626)}
+button:hover:not(:disabled){border-color:var(--acc);box-shadow:0 0 18px var(--glow);transform:translateY(-2px)}
+button:active:not(:disabled){transform:scale(.96)}
+button.primary{background:linear-gradient(135deg,var(--acc),var(--gold));color:#140f1c;box-shadow:0 4px 20px var(--glow)}
+section,aside{border-radius:20px;box-shadow:0 10px 40px #0006,inset 0 1px 0 #ffffff0d}
+.screen{border-radius:22px;transition:.3s}
+.screen.rec{border-color:var(--acc);box-shadow:0 0 0 2px #0006,0 0 60px var(--glow)}
+li{transition:.15s}li:hover{transform:translateX(3px)}li.on{box-shadow:0 0 16px var(--glow)}
+#cap{font-size:20px;text-shadow:0 0 18px var(--glow)}
+*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#spec{width:100%;height:64px;display:block;margin-top:10px;border-radius:12px;background:#0b0a12aa;border:1px solid var(--line)}
+#grade{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:10px;border:2px solid;font:900 20px system-ui;margin-right:10px}
+#grade:empty{display:none}
+#toasts{position:fixed;right:14px;top:calc(72px + env(safe-area-inset-top,0px));z-index:50;display:grid;gap:8px;pointer-events:none}
+.toast{display:flex;gap:10px;align-items:center;max-width:min(360px,90vw);padding:10px 14px;border-radius:12px;background:#15131fee;border:1px solid var(--acc);box-shadow:0 0 24px var(--glow);font-size:13px;animation:tin .35s}
+.toast.out{opacity:0;transform:translateX(30px);transition:.3s}
+@keyframes tin{from{opacity:0;transform:translateX(40px)}}
+#dock{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;gap:6px;padding:6px;border-radius:16px;background:#15131fdd;border:1px solid var(--line);backdrop-filter:blur(10px)}
+#dock button{width:42px;height:42px;padding:0;font-size:18px}
+#fx{position:fixed;inset:0;z-index:60;pointer-events:none}
+dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
+#pal{padding:0;max-width:520px;overflow:hidden;margin-top:12vh}
+#palq{width:100%;padding:14px 16px;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line);font:inherit;font-size:16px;outline:0}
+#pall{max-height:50vh;overflow:auto;padding:6px}
+#pall div{display:flex;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer}
+#pall div.on{background:#241f38;box-shadow:inset 3px 0 var(--acc)}
+.ach{display:flex;gap:12px;align-items:center;padding:8px;border-radius:10px;background:#0f0d18;margin:6px 0}
+.ach.off{opacity:.35;filter:grayscale(1)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+body.focus aside{display:none}body.focus main{grid-template-columns:1fr;max-width:900px}
 </style>
 </head>
 <body>
@@ -801,6 +844,159 @@ const invitedRoom=new URLSearchParams(location.search).get('room');if(invitedRoo
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.remove('drag'); if(t==='drop'&&e.dataTransfer.files[0]) loadZip(e.dataTransfer.files[0])}));
 refresh();
+</script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),root=document.documentElement;
+const LS={g(k,d){try{const v=localStorage.getItem('dg_'+k);return v==null?d:v}catch(e){return d}},s(k,v){try{localStorage.setItem('dg_'+k,v)}catch(e){}}};
+const THEMES={Neon:['#ff3d71','#38bdf8','#ffd24a'],Cyber:['#38bdf8','#8b5cf6','#3dffb0'],Toxic:['#3dffb0','#38bdf8','#ffd24a'],Sunset:['#ff7a3d','#ff3d71','#ffd24a'],Violet:['#a78bfa','#f472b6','#67e8f9']};
+const names=Object.keys(THEMES),col={a:'',g:'',c:''};let tn='Neon';
+function theme(n){if(!THEMES[n])n='Neon';tn=n;const[c,a,g]=THEMES[n];col.a=c;col.c=a;col.g=g;['--acc','--b'].forEach(v=>root.style.setProperty(v,c));root.style.setProperty('--a',a);root.style.setProperty('--gold',g);LS.s('theme',n)}
+theme(LS.g('theme','Neon'));
+document.body.insertAdjacentHTML('afterbegin','<div class="orbs"><i></i><i></i><i></i></div>');
+const tw=document.body.appendChild(Object.assign(document.createElement('div'),{id:'toasts'}));
+function toast(t,i='✨',ms=3200){const e=document.createElement('div');e.className='toast';e.innerHTML='<b>'+i+'</b><span></span>';e.lastChild.textContent=t;tw.appendChild(e);while(tw.children.length>4)tw.firstChild.remove();setTimeout(()=>{e.classList.add('out');setTimeout(()=>e.remove(),300)},ms)}
+let lastS='',lastT=0;
+new MutationObserver(()=>{const t=($('#status').textContent||'').trim(),n=Date.now();if(t&&t.length<140&&t!==lastS&&n-lastT>500){lastS=t;lastT=n;toast(t,'💬')}}).observe($('#status'),{childList:true,characterData:true,subtree:true});
+/* confetti */
+const fx=document.body.appendChild(Object.assign(document.createElement('canvas'),{id:'fx'})),fc=fx.getContext('2d');let ps=[],run=0;
+function boom(n=120){fx.width=innerWidth;fx.height=innerHeight;const cl=[col.a,col.g,col.c,'#fff','#3dffb0'];for(let i=0;i<n;i++)ps.push({x:innerWidth/2,y:innerHeight*.6,vx:(Math.random()-.5)*16,vy:-Math.random()*17-4,s:4+Math.random()*6,r:Math.random()*6,c:cl[i%5],l:120+Math.random()*60});if(!run){run=1;(function f(){fc.clearRect(0,0,fx.width,fx.height);ps=ps.filter(p=>p.l-->0);ps.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.45;p.vx*=.99;p.r+=.2;fc.save();fc.translate(p.x,p.y);fc.rotate(p.r);fc.fillStyle=p.c;fc.globalAlpha=Math.min(1,p.l/40);fc.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6);fc.restore()});if(ps.length)requestAnimationFrame(f);else{run=0;fc.clearRect(0,0,fx.width,fx.height)}})()}}
+/* spectrum */
+const sp=document.createElement('canvas');sp.id='spec';sp.width=900;sp.height=64;$('.meter').before(sp);
+const sx=sp.getContext('2d');let bins=new Uint8Array(64);
+(function loop(t){requestAnimationFrame(loop);if(document.hidden)return;const w=sp.width,h=sp.height,n=56,bw=w/n;sx.clearRect(0,0,w,h);let live=false;
+try{if(typeof ana!=='undefined'&&ana&&ana.getByteFrequencyData){if(bins.length!==ana.frequencyBinCount)bins=new Uint8Array(ana.frequencyBinCount);ana.getByteFrequencyData(bins);live=true}}catch(e){}
+const g=sx.createLinearGradient(0,h,0,0);g.addColorStop(0,col.c);g.addColorStop(1,col.a);sx.fillStyle=g;
+for(let i=0;i<n;i++){const v=live?bins[Math.floor(Math.pow(i/n,1.5)*bins.length*.25)]/255:.07+.05*Math.sin(t/400+i/3),bh=Math.max(3,v*h);sx.fillRect(i*bw+2,h-bh,bw-4,bh)}})(0);
+/* XP, grades, achievements */
+const ACH={first:['🎤','First Take','Record your first line'],half:['🔥','Halfway There','Finish half the lines'],pro:['💎','Perfectionist','Hit a 90%+ match'],full:['🎬','Full Cast','Record every line'],tune:['🎼','Pitch Perfect','Use AutoTune'],crew:['🎭','Squad Goals','Join a multiplayer room'],fx:['🛸','Voice Bender','Try a voice effect']};
+let got=[];try{got=JSON.parse(LS.g('ach','[]'))}catch(e){}
+let sess=0;const t0=Date.now();
+function unlock(k){if(got.includes(k))return;got.push(k);LS.s('ach',JSON.stringify(got));toast('Achievement: '+ACH[k][1],ACH[k][0],4500);boom(70)}
+const gr=document.createElement('span');gr.id='grade';$('#score').after(gr);
+const G=s=>s>=90?['S','#ffd24a']:s>=80?['A','#3dffb0']:s>=65?['B','#38bdf8']:s>=50?['C','#ff9f43']:['D','#ff5d73'];
+let pt=0,pn=0,full=false;
+setInterval(()=>{
+const sm=/(\d+)\s*%/.exec($('#score').textContent||''),sc=sm?+sm[1]:null;gr.textContent='';
+if(sc!=null){const[g,c]=G(sc);gr.textContent=g;gr.style.cssText='color:'+c+';border-color:'+c+';box-shadow:0 0 14px '+c+'66';if(sc>=90)unlock('pro')}
+const m=/(\d+)\s*\/\s*(\d+)\s*takes/.exec($('#prog').textContent||'');
+if(m){const a=+m[1],b=+m[2];if(b!==pn){pn=b;pt=a;full=a===b&&b>0}else if(a>pt){const d=a-pt;pt=a;sess+=d;unlock('first');if(b>=2&&a*2>=b)unlock('half');if(a===b&&b>0&&!full){full=true;unlock('full');boom(180)}}else if(a<pt)pt=a}
+if($('#atclip').checked||$('#atall').checked)unlock('tune');
+if($('#filter').value!=='clean')unlock('fx');
+if(!$('#roomLive').classList.contains('room-hidden'))unlock('crew');
+},500);
+/* dialogs */
+function dlg(id,h){const d=document.createElement('dialog');d.id=id;d.innerHTML=h;d.addEventListener('click',e=>{if(e.target===d)d.close()});document.body.appendChild(d);return d}
+const close='<form method="dialog"><button>Close</button></form>';
+const help=dlg('help','<h3 style="margin-top:0">⌨️ Shortcuts</h3><div class="keys"><kbd>R</kbd>Record<kbd>H</kbd>Hear original<kbd>J</kbd>Hear my take<kbd>← →</kbd>Switch clips<kbd>F</kbd>Fullscreen<kbd>T</kbd>Cycle theme<kbd>Ctrl+K</kbd>Command palette<kbd>?</kbd>This help</div><br>'+close);
+const tr=dlg('trophy','<h3 style="margin-top:0">🏆 Achievements</h3><div id="trb"></div>'+close);
+function trophy(){const m=Math.floor((Date.now()-t0)/60000);$('#trb').innerHTML='<p class="lg">'+sess+' takes · '+m+' min this session</p>'+Object.entries(ACH).map(([k,v])=>'<div class="ach'+(got.includes(k)?'':' off')+'"><b style="font-size:24px">'+v[0]+'</b><div><b>'+v[1]+'</b><div class="lg">'+v[2]+'</div></div></div>').join('');tr.showModal()}
+/* focus + palette */
+const focus=()=>{document.body.classList.toggle('focus');LS.s('focus',document.body.classList.contains('focus')?1:0)};if(LS.g('focus',0)==1)document.body.classList.add('focus');
+const cyc=()=>{theme(names[(names.indexOf(tn)+1)%names.length]);toast('Theme: '+tn,'🎨')};
+const clk=s=>()=>$(s).click();
+const cmds=[['📥','Import pack ZIP',clk('#imp')],['🎲','Try demo pack',clk('#demo')],['🎤','Enable mic',clk('#micb')],['⏺','Start / stop recording',clk('#rec')],['🔊','Hear original clip',clk('#hear')],['▶️','Play my take',clk('#play')],['⏭','Next clip',clk('#next')],['⏮','Previous clip',clk('#prev')],['🎬','Watch dub',clk('#watch')],['⬇️','Export video',clk('#exp')],['⛶','Fullscreen',clk('#fs')],['🎼','Toggle AutoTune on this clip',clk('#atclip')],['🎧','Toggle play original while recording',clk('#duck')],['⏩','Toggle auto-next',clk('#auto')],['🎭','Open multiplayer',()=>{$('#roomPanel').open=true;$('#roomPanel').scrollIntoView({behavior:'smooth'})}],['🎯','Toggle focus mode',focus],['🏆','Achievements & stats',trophy],['⌨️','Keyboard shortcuts',()=>help.showModal()],...names.map(n=>['🎨','Theme: '+n,()=>{theme(n);toast('Theme: '+n,'🎨')}])];
+const pal=dlg('pal','<input id="palq" placeholder="Type a command…" autocomplete="off"><div id="pall"></div>');let sel=0,vis=[];
+function draw(){const q=$('#palq').value.toLowerCase();vis=cmds.filter(c=>c[1].toLowerCase().includes(q));sel=Math.min(sel,Math.max(0,vis.length-1));$('#pall').innerHTML='';vis.forEach((c,i)=>{const d=document.createElement('div');d.className=i===sel?'on':'';d.innerHTML='<b>'+c[0]+'</b><span></span>';d.lastChild.textContent=c[1];d.onclick=()=>{pal.close();c[2]()};$('#pall').appendChild(d)})}
+function openPal(){$('#palq').value='';sel=0;draw();pal.showModal();$('#palq').focus()}
+$('#palq').addEventListener('input',()=>{sel=0;draw()});
+$('#palq').addEventListener('keydown',e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,vis.length-1);draw();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);draw();e.preventDefault()}else if(e.key==='Enter'&&vis[sel]){pal.close();vis[sel][2]()}});
+/* dock */
+const dock=document.createElement('div');dock.id='dock';dock.innerHTML='<button title="Cycle theme (T)">🎨</button><button title="Focus mode">🎯</button><button title="Command palette (Ctrl+K)">⌘</button><button title="Achievements">🏆</button><button title="Shortcuts (?)">❔</button>';document.body.appendChild(dock);
+[cyc,focus,openPal,trophy,()=>help.showModal()].forEach((f,i)=>dock.children[i].onclick=f);
+addEventListener('keydown',e=>{const t=e.target,k=e.key.toLowerCase(),typing=t&&/INPUT|TEXTAREA|SELECT/.test(t.tagName)&&t.type!=='checkbox'&&t.type!=='range';
+if((e.ctrlKey||e.metaKey)&&k==='k'){e.preventDefault();openPal();return}
+if(typing||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;
+if(e.key==='?')help.showModal();else if(k==='f')$('#fs').click();else if(k==='t')cyc()});
+/* remember settings */
+[['#vol','input'],['#filter','change']].forEach(([s,ev])=>{const el=$(s),v=LS.g(s,null);if(v!=null){el.value=v;el.dispatchEvent(new Event(ev))}el.addEventListener(ev,()=>LS.s(s,el.value))});
+toast('DubGoon+ loaded. Press Ctrl+K for commands','🚀',4000);
+})();
+</script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css=document.createElement('style');css.textContent=`
+#mpbar{display:none;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--line);background:#15131fcc;backdrop-filter:blur(8px)}
+#mpbar.on{display:flex}#mpbar .code{font:900 16px ui-monospace,monospace;letter-spacing:3px;color:var(--gold);cursor:pointer}
+.pav{position:relative;display:flex;align-items:center;gap:6px;padding:4px 8px 4px 4px;border-radius:20px;background:#0f0d18;border:1px solid var(--line);font-size:12px}
+.pav i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:900 13px system-ui;color:#100e16;font-style:normal}
+.pav.off{opacity:.45}.pav.done{border-color:var(--ok)}.pav small{color:var(--mut)}
+.pav button{padding:0 6px;border-radius:8px;font-size:12px;line-height:20px}
+#mpbar .rx-b{margin-left:auto;display:flex;gap:4px}#mpbar .rx-b button{padding:4px 8px}
+.rx{position:fixed;bottom:10%;font-size:42px;z-index:70;pointer-events:none;animation:rise 2.6s ease-out forwards}
+@keyframes rise{to{transform:translateY(-60vh) scale(1.4);opacity:0}}
+.mptabs{display:flex;gap:6px;margin:8px 0}.mptabs button{flex:1}.mptabs .on{border-color:var(--acc);color:var(--gold)}
+#mpd input[type=text],#kd select,#kd textarea{width:100%;padding:9px;background:#0f0d18;color:var(--fg);border:1px solid var(--line);border-radius:8px;font:inherit}
+#mpd .packrow{padding:9px;border-radius:10px;background:#0f0d18;border:1px dashed var(--line);margin:10px 0;display:flex;gap:8px;align-items:center}
+#mpd .packrow.ok{border:1px solid var(--ok);color:var(--ok)}
+.wl{display:grid;gap:6px;margin:10px 0}.wl div{display:flex;gap:8px;padding:7px 9px;background:#0f0d18;border-radius:9px;font-size:13px}.wl span{margin-left:auto;color:var(--mut)}
+#wd,#fd,#kd,#td,#mpd{max-width:420px}`;document.head.appendChild(css);
+const T=(m,i='🎭')=>{const w=$('#toasts');if(!w)return st(m);const e=document.createElement('div');e.className='toast';e.innerHTML='<b>'+i+'</b><span></span>';e.lastChild.textContent=m;w.appendChild(e);setTimeout(()=>e.remove(),4200)};
+const dlg=(id,h)=>{const d=document.createElement('dialog');d.id=id;d.innerHTML=h;d.addEventListener('click',e=>{if(e.target===d)d.close()});document.body.appendChild(d);return d};
+const cl='<form method="dialog"><button>Close</button></form>';
+function float(e,n){const d=document.createElement('div');d.className='rx';d.textContent=e;d.title=n||'';d.style.left=(8+Math.random()*80)+'%';document.body.appendChild(d);setTimeout(()=>d.remove(),2700)}
+/* ---- host protocol: kick, report, reactions ---- */
+const banned=new Set(),EM=['🔥','👏','😂','💀'],_h=roomHandle;
+roomHandle=async function(ev,data,pid,conn){
+ const room=roomState,me=room?.players.find(p=>p.id===pid);
+ if(ev==='room:join'&&banned.has(String(data?.token||'')))return{ok:false,error:'The host removed you from this room.'};
+ if(ev==='room:kick'){
+  if(!room||pid!==room.hostId)return{ok:false,error:'Only the host can remove players.'};
+  const t=room.players.find(p=>p.id===data.id);if(!t||t.id===room.hostId)return{ok:false,error:'That player cannot be removed.'};
+  banned.add(t.id);const c=[...roomConns.values()].find(x=>x.peer===t.peerId);
+  if(c){try{roomSend(c,{type:'kicked'})}catch(e){}setTimeout(()=>{try{c.close()}catch(e){}},500)}
+  room.players=room.players.filter(p=>p.id!==t.id);roomRebuildAssignments();roomBroadcastState();return{ok:true}}
+ if(ev==='room:report'&&me){const t=room?.players.find(p=>p.id===data.id);if(t&&roomIsHost)T(me.name+' reported '+t.name+': '+String(data.reason||'Other').slice(0,40)+' · '+String(data.note||'').slice(0,120),'⚑');return{ok:true}}
+ if(ev==='room:react'&&me&&EM.includes(data.e)){for(const c of roomConns.values())if(c.open)roomSend(c,{type:'react',e:data.e,name:me.name});float(data.e,me.name);return{ok:true}}
+ return _h(ev,data,pid,conn)};
+const _cm=roomClientMessage;
+roomClientMessage=function(m){if(m&&m.type==='kicked'){T('The host removed you from the room.','🚪');roomLeave(false);return}if(m&&m.type==='react'){float(m.e,m.name);return}return _cm(m)};
+/* ---- Multiplayer Mode dialog ---- */
+const mp=dlg('mpd','<h3 style="margin-top:0">🎭 Multiplayer Mode</h3><div class="mptabs"><button class="on" data-t="c">Create room</button><button data-t="j">Join room</button></div><label class="lg">Your name<input id="mpn" type="text" maxlength="32" placeholder="Player name"></label><div id="mpp" class="packrow"></div><div id="mpc"><label class="lg"><input type="checkbox" id="mpt"> I agree to the <a href="#" id="mptl" style="color:var(--a)">Terms of Use</a></label><button class="primary" id="mpcb" style="width:100%;margin-top:6px">Create room</button></div><div id="mpj" hidden><label class="lg">Room code<input id="mpcode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off"></label><button class="primary" id="mpjb" style="width:100%;margin-top:6px">Join room</button></div><p class="lg">Your pack ZIP stays on this device. Takes are sent straight to the other players.</p>'+cl);
+const tm=dlg('td','<h3 style="margin-top:0">Terms of Use</h3><p class="lg"><b>Files:</b> pack ZIPs and their media never leave your device.</p><p class="lg"><b>Recordings:</b> in a room, your takes are sent to the other players so everyone can render the same dub. They may save copies.</p><p class="lg"><b>Responsible use:</b> do not record anyone without permission, share private information, or use rooms for abuse. Hosts can remove players.</p>'+cl);
+const pk=()=>{const n=typeof clips!=='undefined'?clips.length:0,e=$('#mpp');e.className='packrow'+(n?' ok':'');e.innerHTML=n?'✓ Pack loaded · '+n+' lines':'<span>Import the same ZIP on every device.</span> <button id="mpi" style="margin-left:auto">Import ZIP</button>';const b=$('#mpi');if(b)b.onclick=()=>{mp.close();$('#imp').click()}};
+const tab=t=>{mp.querySelectorAll('.mptabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#mpc').hidden=t!=='c';$('#mpj').hidden=t!=='j'};
+mp.querySelectorAll('.mptabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+$('#mptl').onclick=e=>{e.preventDefault();tm.showModal()};
+const nm=()=>{const v=$('#mpn').value.trim();if(!v){T('Enter your name first','✏️');return false}$('#roomName').value=v;try{localStorage.setItem('dg_name',v)}catch(e){}return true};
+$('#mpcb').onclick=()=>{if(!nm())return;if(!$('#mpt').checked){T('Please agree to the Terms of Use','📜');return}mp.close();$('#roomCreate').click()};
+$('#mpjb').onclick=()=>{if(!nm())return;const c=$('#mpcode').value.trim().toUpperCase();if(!c){T('Enter a room code','🔑');return}$('#roomCode').value=c;mp.close();$('#roomJoin').click()};
+const mb=Object.assign(document.createElement('button'),{id:'mpOpen',textContent:'🎭 Multiplayer'});$('header .row').appendChild(mb);
+mb.onclick=()=>{if(roomState&&roomCode){$('#roomPanel').open=true;$('#roomPanel').scrollIntoView({behavior:'smooth'});return}try{$('#mpn').value=localStorage.getItem('dg_name')||$('#roomName').value||''}catch(e){}pk();tab(/[?&#]room=|[?&]code=/i.test(location.href)?'j':'c');mp.showModal()};
+/* ---- room bar ---- */
+const bar=document.createElement('div');bar.id='mpbar';$('header').after(bar);let sig='';
+const kd=dlg('kd','<h3 id="kdt" style="margin-top:0"></h3><div id="kdb"></div>');
+function askKick(p){$('#kdt').textContent='Remove player?';$('#kdb').innerHTML='<p class="lg">Remove <b></b> from the room? Their roles open immediately. Takes already shared stay in the room.</p><div class="row"><button id="k1">Keep player</button><button id="k2" class="primary">Remove player</button></div>';$('#kdb b').textContent=p.name;$('#k1').onclick=()=>kd.close();$('#k2').onclick=async()=>{kd.close();const r=await roomAck('room:kick',{id:p.id});T(r.ok?p.name+' was removed':(r.error||'Could not remove player'),'🚪')};kd.showModal()}
+function askReport(p){$('#kdt').textContent='Report player';$('#kdb').innerHTML='<label class="lg">Reason<select id="r1"><option>Harassment</option><option>Inappropriate content</option><option>Other</option></select></label><label class="lg">Details (optional)<textarea id="r2" maxlength="300" rows="3"></textarea></label><p class="lg">Reports go to the room host.</p><div class="row"><button id="k1">Cancel</button><button id="k2" class="primary">Send report</button></div>';$('#k1').onclick=()=>kd.close();$('#k2').onclick=async()=>{const r=await roomAck('room:report',{id:p.id,reason:$('#r1').value,note:$('#r2').value});kd.close();T(r.ok?'Report sent to the host':(r.error||'Could not send report'),'⚑')};kd.showModal()}
+function drawBar(){const rs=roomState;if(!rs||!roomCode){bar.className='';sig='';return}
+ const s=JSON.stringify([roomCode,roomPlayerId,rs.hostId,rs.started,rs.players.map(p=>[p.id,p.name,p.color,p.connected,p.finished,p.doneCount,p.assignedCount])]);if(s===sig)return;sig=s;bar.className='on';bar.innerHTML='<span class="lg">Room</span><span class="code" title="Copy code">'+esc(roomCode)+'</span>';
+ bar.querySelector('.code').onclick=()=>{try{navigator.clipboard.writeText(roomCode);T('Room code copied','📋')}catch(e){}};
+ const host=roomPlayerId===rs.hostId;
+ rs.players.forEach(p=>{const d=document.createElement('div');d.className='pav'+(p.connected===false?' off':'')+(p.finished?' done':'');d.innerHTML='<i style="background:'+esc(p.color)+'">'+esc((p.name||'?')[0].toUpperCase())+'</i><span>'+esc(p.name)+(p.id===rs.hostId?' 👑':'')+(p.id===roomPlayerId?' (you)':'')+'</span><small>'+(rs.started?(p.finished?'✓ done':(p.doneCount||0)+'/'+(p.assignedCount||0)):(p.ready?'ready':'joining'))+'</small>';
+  if(p.id!==roomPlayerId){const b=document.createElement('button');b.textContent=host?'✕':'⚑';b.title=host?'Remove player':'Report player';b.onclick=()=>host?askKick(p):askReport(p);d.appendChild(b)}bar.appendChild(d)});
+ const r=document.createElement('div');r.className='rx-b';EM.forEach(e=>{const b=document.createElement('button');b.textContent=e;b.onclick=()=>roomAck('room:react',{e});r.appendChild(b)});bar.appendChild(r)}
+/* ---- waiting screen + final cut ---- */
+const wd=dlg('wd','<p class="lg" style="margin:0">YOUR CLIPS ARE IN</p><h3 style="margin:4px 0">Waiting for the others</h3><p class="lg">Keep this tab open while the other players finish recording.</p><div class="wl" id="wl"></div><div class="row"><button id="wre">Review / re-record</button><button id="wlv">Leave room</button></div>');
+const fd=dlg('fd','<p class="lg" style="margin:0">FINAL CUT</p><h3 style="margin:4px 0">Everyone is done!</h3><p class="lg">All takes are in. Watch the dub or export the video.</p><div class="row"><button class="primary" id="fw">▶ Watch dub</button><button id="fe">⬇ Export video</button></div>'+cl);
+let hold=false,fin=false,shown=false;
+$('#wre').onclick=async()=>{hold=true;wd.close();await roomAck('room:reopen')};
+$('#wlv').onclick=()=>{wd.close();$('#roomLeave').click()};
+$('#fw').onclick=()=>{fd.close();$('#roomPremiere').click()};
+$('#fe').onclick=()=>{fd.close();$('#exp').click()};
+setInterval(()=>{
+ mb.textContent=roomState&&roomCode?'🎭 Room '+roomCode:'🎭 Multiplayer';drawBar();
+ const rs=roomState;if(!rs||!rs.started||!roomCode){if(wd.open)wd.close();shown=false;return}
+ const me=rs.players.find(p=>p.id===roomPlayerId);if(!me)return;
+ const mine=Object.keys(rs.assignments).filter(id=>rs.assignments[id]===roomPlayerId);
+ if(me.status==='Recording')hold=false;
+ if(mine.length&&mine.every(id=>rs.sharedClipIds.includes(id))&&!me.finished&&!hold&&!fin){fin=true;roomAck('room:finish').then(()=>fin=false)}
+ const on=rs.players.filter(p=>p.connected!==false),all=on.length&&on.every(p=>p.finished);
+ if(me.finished&&!all){$('#wl').innerHTML=on.map(p=>'<div><b>'+esc(p.name)+'</b><span>'+(p.finished?'✓ done':(p.doneCount||0)+'/'+(p.assignedCount||0)+' clips')+'</span></div>').join('');if(!wd.open&&!fd.open)wd.showModal()}
+ else if(wd.open)wd.close();
+ if(me.finished&&all&&!shown){shown=true;fd.showModal()}if(!all)shown=false;
+},700);
+})();
 </script>
 </body>
 </html>
